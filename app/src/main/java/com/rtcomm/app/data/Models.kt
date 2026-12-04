@@ -731,3 +731,67 @@ data class PreferencesResp(
 
 data class ErrBody(val error: ErrDetail? = null)
 data class ErrDetail(val code: String? = null, val message: String? = null)
+
+// ============================================================
+// 好友（通讯录）
+// ============================================================
+
+/** 好友条目：好友的用户公开信息 + 我这边设置的备注。 */
+data class FriendItem(
+    val id: String = "",
+    val username: String = "",
+    val nickname: String? = null,
+    val accountType: String? = null,
+    val avatarUrl: String? = null,
+    val bio: String? = null,
+    val isOnline: Boolean = false,
+    val remark: String? = null,
+    val friendSince: String? = null,
+) {
+    /** 优先显示备注，其次昵称，最后用户名。 */
+    val displayName: String
+        get() = remark?.takeIf { it.isNotBlank() }
+            ?: nickname?.takeIf { it.isNotBlank() }
+            ?: username
+}
+
+data class FriendsResp(val friends: List<FriendItem> = emptyList())
+
+/** 好友申请；from/to 为公开用户对象，direction 区分收到/发出。 */
+data class FriendRequestItem(
+    val id: String = "",
+    val from: PublicUser? = null,
+    val to: PublicUser? = null,
+    val message: String? = null,
+    val status: String = "pending",
+    val direction: String = "in",
+    val createdAt: String? = null,
+) {
+    /** 相对当前用户而言的对方。 */
+    val peer: PublicUser? get() = if (direction == "out") to else from
+}
+
+data class FriendRequestsResp(
+    val incoming: List<FriendRequestItem> = emptyList(),
+    val outgoing: List<FriendRequestItem> = emptyList(),
+)
+
+/** 发起申请的结果；accepted=true 表示对方此前已申请、本次直接互加。 */
+data class FriendRequestResult(
+    val accepted: Boolean = false,
+    val request: FriendRequestItem? = null,
+    val friend: FriendItem? = null,
+)
+
+/** 接受申请 / 改备注的统一返回。 */
+data class FriendActionResp(val friend: FriendItem? = null)
+
+// ============================================================
+// AI 快捷操作（翻译 / 解释 / 提要点 / 润色）
+// ============================================================
+
+data class AiAssistResp(
+    val result: String = "",
+    val action: String? = null,
+    val model: String? = null,
+)

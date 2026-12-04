@@ -41,6 +41,7 @@ import com.rtcomm.app.ui.common.EmptyState
 import com.rtcomm.app.ui.common.ErrorBanner
 import com.rtcomm.app.ui.common.FadeSwap
 import com.rtcomm.app.ui.common.Format
+import com.rtcomm.app.ui.common.LoadingBox
 import com.rtcomm.app.ui.common.Reveal
 import com.rtcomm.app.ui.common.motionPress
 import kotlinx.coroutines.Dispatchers
@@ -129,8 +130,10 @@ fun FilesScreen() {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
-            Reveal(err != null) { err?.let { ErrorBanner(it) } }
+        // fillMaxSize：让下方 LazyColumn 的 weight(1f) 有确定的父高度可分配。
+        Column(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
+            // onRetry 至少能清掉横幅：之前错误一旦出现就永远留在页面顶部，唯一出路是切 Tab 重进。
+            Reveal(err != null) { err?.let { ErrorBanner(it, onRetry = { err = null }) } }
             Reveal(uploading) {
                 Card(Modifier.fillMaxWidth().padding(12.dp)) {
                     Column(Modifier.padding(12.dp)) {
@@ -165,16 +168,30 @@ fun FilesScreen() {
                 }) { Text("查询") }
             }
             Spacer(Modifier.height(Space.sm))
-            FadeSwap(files.isEmpty() && !uploading && loaded) { empty ->
-                if (empty) {
-                    EmptyState(
+            // 三分支状态机：0=缓存读取中（骨架）/ 1=空态 / 2=列表。
+            // 旧实现只有「空 / 非空」两个分支，缓存未就绪时（loaded=false）直接落进列表分支，
+            // 于是首屏是一整片纯白。上传中也不应该在没有文件时闪一下空态，故一并并入内容态。
+            FadeSwap(
+                target = when {
+                    !loaded -> 0
+                    files.isEmpty() && !uploading -> 1
+                    else -> 2
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) { st ->
+                when (st) {
+                    0 -> LoadingBox()
+                    1 -> EmptyState(
                         Icons.AutoMirrored.Filled.InsertDriveFile,
                         "暂无文件",
                         "上传文件或按 ID 查询，均可在此下载",
                         action = { Button(onClick = { picker.launch("*/*") }) { Text("上传文件") } },
                     )
-                } else {
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        // FAB 悬在右下角，末项会被它压住，留出与 FAB 等高的尾部空白。
+                        contentPadding = PaddingValues(bottom = 96.dp),
+                    ) {
                         items(files, key = { it.id }) { f ->
                             FileCard(f, modifier = Modifier.animateItem()) { scope.launch { downloadAndOpen(context, f, snackbar) } }
                         }

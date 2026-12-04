@@ -152,6 +152,35 @@ object Notify {
         NotificationManagerCompat.from(context).notify(conversationId.hashCode(), n)
     }
 
+    /** 好友申请通知：与消息通知共用通道与总开关，点开回到应用。 */
+    fun showFriendRequest(context: Context, fromName: String) {
+        if (AppState.currentUser.value == null) return
+        val store = authStore(context)
+        if (!store.notificationsEnabled) return
+        if (store.dndEnabled && inDndWindow(store.dndStart, store.dndEnd, java.time.LocalTime.now().hour)) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val channel = channelFor(false, store.notifVibrate)
+        val pi = PendingIntent.getActivity(
+            context,
+            "friend-request".hashCode(),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_msg)
+            .setContentTitle("新的好友申请")
+            .setContentText(fromName + " 请求添加你为好友")
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        NotificationManagerCompat.from(context).notify("friend-request".hashCode(), n)
+    }
+
     fun cancelAll(context: Context) {
         NotificationManagerCompat.from(context).cancelAll()
     }

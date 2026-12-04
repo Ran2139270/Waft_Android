@@ -29,6 +29,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -186,6 +188,16 @@ fun ChatScreen(
     onForwardOpen: (id: String, title: String) -> Unit = { _, _ -> },
     onForwardBounds: (id: String, rect: androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     onForwardTitleBounds: (id: String, rect: androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    /**
+     * 双栏内联模式（平板/折叠屏展开时由 [com.rtcomm.app.ui.common.TwoPaneLayout] 的右栏承载）。
+     *
+     * 为 true 时：
+     *  - 顶栏不画返回箭头（右栏常驻，没有「返回列表」这一层）；
+     *  - 系统返回手势交还给宿主管线，不在此处拦截；
+     *  - 顶栏字体在窄右栏里最多压缩到更小的横向内边距。
+     * 手机端默认 false，渲染结果与之前逐像素一致。
+     */
+    inline: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -211,6 +223,12 @@ fun ChatScreen(
     var uploading by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableFloatStateOf(0f) }
     var loadingInit by remember { mutableStateOf(true) }
+    /** AI 快捷操作结果（动作名 to 结果文本）；非空时弹结果面板。 */
+    var aiResult by remember { mutableStateOf<Pair<String, String>?>(null) }
+    /** 待局部选择的文本消息。 */
+    var selectionTarget by remember { mutableStateOf<Message?>(null) }
+    /** 本次进入会话是否已恢复过滚动位置（只恢复一次）。 */
+    var scrollRestored by remember(conversationId) { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     // 旋转/重建后保留分页游标，否则 page 回到 1 会导致「加载更多」失效。
     var page by rememberSaveable(conversationId) { mutableIntStateOf(1) }
@@ -299,6 +317,20 @@ fun ChatScreen(
     var pinned by remember(conversationId) { mutableStateOf(authStore.isPinned(conversationId)) }
 
     val listState = rememberLazyListState()
+    // 滚动位置记忆：把「当前首条可见消息 id + 偏移」存进程内，重进会话时恢复到上次阅读处。
+    LaunchedEffect(conversationId) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                msgs.getOrNull(index)?.let { ChatScrollMemory.save(conversationId, it.id, offset) }
+            }
+    }
+    LaunchedEffect(loadingInit, msgs.size) {
+        if (scrollRestored || loadingInit || msgs.isEmpty()) return@LaunchedEffect
+        scrollRestored = true
+        val saved = ChatScrollMemory.get(conversationId) ?: return@LaunchedEffect
+        val idx = msgs.indexOfFirst { it.id == saved.first }
+        if (idx >= 0) listState.scrollToItem(idx, saved.second)
+    }
     val snackbar = remember { SnackbarHostState() }
     val hasMore = hasMoreCursor
     /** 消息密度（个性化）。 */
@@ -729,6 +761,11 @@ fun ChatScreen(
     val onRetryUploadStable: (Message) -> Unit = remember(conversationId) {
         { um -> com.rtcomm.app.data.UploadManager.enqueue(conversationId, um.id) }
     }
+    // 失败气泡点一下即重发：复用已有 retrySend（媒体走 UploadManager、文本走重发队列）。
+    // 与长按菜单里的「立即重发」是同一入口，只是补上了短路。
+    val onRetrySendStable: (Message) -> Unit = remember(conversationId) {
+        { m -> retrySend(m.id) }
+    }
 
     // 单聊已读水位：对方最后已读的时间（用于给自己消息显示「已读」）。
     val peerReadAt: String? = conv?.let { c ->
@@ -812,7 +849,8 @@ fun ChatScreen(
                 } else {
                     AppTopBarContent(
                         modifier = headerLayer,
-                        onBack = onBack,
+                        // 双栏右栏没有可返回的上一页：不画返回箭头，避免点了把右栏清空。
+                        onBack = if (inline) null else onBack,
                         title = {
                             Column {
                                 Text(
@@ -1007,6 +1045,7 @@ fun ChatScreen(
                                     onForwardTitleBounds = onForwardTitleBounds,
                                     onCancelUpload = onCancelUploadStable,
                                     onRetryUpload = onRetryUploadStable,
+                                    onRetrySend = onRetrySendStable,
                                 )
                             }
                         }
@@ -1192,6 +1231,21 @@ fun ChatScreen(
                 actionTarget = null
             },
             onRetry = { retrySend(target.id); actionTarget = null },
+            canRecallOthers = conv?.type == "group" &&
+                (conv?.members?.firstOrNull { it.id == meId }?.role in listOf("owner", "admin")),
+            onSelectText = { selectionTarget = target; actionTarget = null },
+            onAiAction = { action ->
+                val content = target.content.orEmpty()
+                actionTarget = null
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { Api.aiAssist(action, content) } }
+                    r.onSuccess { res ->
+                        if (res.result.isBlank()) snackbar.showSnackbar("AI 没有返回内容")
+                        else aiResult = action to res.result
+                    }
+                    r.onFailure { snackbar.showSnackbar(Api.userMessage(it)) }
+                }
+            },
             onAddSticker = {
                 val file = target.file
                 val fileId = target.fileId
@@ -1212,6 +1266,41 @@ fun ChatScreen(
                     }
                 }
             },
+        )
+    }
+
+    // AI 快捷操作结果（翻译 / 解释 / 提要点）
+    aiResult?.let { (action, text) ->
+        AppAlertDialog(
+            onDismissRequest = { aiResult = null },
+            title = { Text(aiActionLabel(action)) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                    aiResult = null
+                    scope.launch { snackbar.showSnackbar("已复制 AI 结果") }
+                }) { Text("复制") }
+            },
+            dismissButton = { TextButton(onClick = { aiResult = null }) { Text("关闭") } },
+        )
+    }
+
+    // 文本局部选择：长按菜单「选择文本」打开，可在面板内拖选一段再复制。
+    selectionTarget?.let { m ->
+        AppAlertDialog(
+            onDismissRequest = { selectionTarget = null },
+            title = { Text("选择文本") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    SelectionContainer { Text(m.content.orEmpty(), style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectionTarget = null }) { Text("完成") } },
         )
     }
 
@@ -1478,3 +1567,21 @@ private suspend fun downloadFile(context: android.content.Context, fileId: Strin
 }
 
 
+
+/** 会话滚动位置记忆（进程内）：conversationId → (上次首条可见消息 id, 偏移)。 */
+internal object ChatScrollMemory {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Int>>()
+    fun save(conversationId: String, messageId: String, offset: Int) {
+        map[conversationId] = messageId to offset
+    }
+    fun get(conversationId: String): Pair<String, Int>? = map[conversationId]
+}
+
+/** AI 动作的中文标题。 */
+private fun aiActionLabel(action: String): String = when (action) {
+    "translate" -> "AI 翻译"
+    "explain" -> "AI 解释"
+    "summary" -> "AI 提要点"
+    "polish" -> "AI 润色"
+    else -> "AI 结果"
+}

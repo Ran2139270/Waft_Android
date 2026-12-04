@@ -1,10 +1,22 @@
 package com.rtcomm.app.ui.common
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -15,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 
@@ -92,6 +105,17 @@ object Motion {
     const val SpringGentleDamping = 0.72f
     const val SpringGentleStiffness = 420f
 
+    /**
+     * 弹层进场弹簧：对话框 / bottom sheet 的「浮上来」手感。
+     * 临界阻尼（1.0）不参与回弹——弹层是承重面，抖一下会显得廉价；
+     * 刚度偏低，让 0.92→1.0 的缩放与 8dp 上浮有约 300ms 的落地缓和。
+     */
+    const val SpringEnterDamping = 1f
+    const val SpringEnterStiffness = 380f
+
+    /** 页面级移位的比例常量：位移量 = 屏宽/屏高 × 该比例。集中在这里，避免各写 1/4、1/8。 */
+    const val PageParallaxFraction = 0.18f
+
     /** 标准缓动（加速后减速）。 */
     val StandardEasing: Easing = FastOutSlowInEasing
 
@@ -106,6 +130,86 @@ object Motion {
 
     /** 按减少动态效果降级时长。 */
     fun duration(reduced: Boolean, ms: Int): Int = if (reduced) 0 else ms
+
+    // ── 页面转场规格（纯数值，无 Compose 依赖，供 MainScaffold / 各页直接引用） ──────
+
+    /** 详情页推进：入场时长（淡入 + shared-axis X + 0.96→1 缩放）。 */
+    const val PageEnter = 220
+
+    /** 详情页退场时长：比入场略短，让「返回」干脆利落。 */
+    const val PageExit = 180
+
+    /** 页面进入时的初始缩放：0.96 → 1.0，只做「扑面而来」的一点点纵深，不做整页放大。 */
+    const val PageEnterScale = 0.96f
+
+    /** Tab 交叉淡变的纵向微位移上限（dp）：2–4dp，够感知方向又不产生「翻页」错觉。 */
+    const val TabShift = 3
+
+    /** 弹窗进场：缩放起点 0.92 → 1.0。 */
+    const val DialogEnterScale = 0.92f
+
+    /** 弹层退场时长（ms）：约进场的 60%，退场必须「利落」。 */
+    const val DialogExit = 140
+
+    /** 弹窗进场：上浮距离（dp），与缩放叠加形成「从下方抬起」。 */
+    const val DialogRise = 8
+
+    /** 舞台进入/退出的位移距离（dp）：状态切换时的轻微纵向滑动。 */
+    const val StageShift = 8
+
+    /**
+     * 页面推进的缩放动画目标：减少动态效果时为静止值（不建动画）。
+     * 返回 `(initial, target)`，调用方断言 `initial == target` 即视为「无动画」。
+     */
+    fun pageEnterScale(reduced: Boolean): Pair<Float, Float> =
+        if (reduced) 1f to 1f else PageEnterScale to 1f
+
+    /** Tab 切换的纵向微位移目标（dp）：减少动态效果时为 0。 */
+    fun tabShift(reduced: Boolean): Float = if (reduced) 0f else TabShift.toFloat()
+
+    /** 弹窗进场的缩放起点：减少动态效果时为 1（无缩放）。 */
+    fun dialogEnterScale(reduced: Boolean): Float = if (reduced) 1f else DialogEnterScale
+
+    /** 弹窗进场的上浮距离（dp）：减少动态效果时为 0。 */
+    fun dialogRise(reduced: Boolean): Float = if (reduced) 0f else DialogRise.toFloat()
+
+    /**
+     * 「页面推进」的统一规格，由 [pageTransition] 生成：
+     * 进入/返回严格互逆，减小动态效果时退化为零位移 / 无缩放 / 0 时长。
+     * 供 MainScaffold 的 NavHost `enterTransition` / `popExitTransition` 直接消费。
+     */
+    data class PageTransition(
+        val enterDuration: Int,
+        val exitDuration: Int,
+        val enterSlide: Float,
+        val exitSlide: Float,
+        val enterScaleFrom: Float,
+        val enterScaleTo: Float,
+        val parallax: Float,
+    )
+
+    /** 详情页推进规格；[reduced] 时所有数值退化为 0 位移 / 1 缩放 / 0 时长。 */
+    fun pageTransition(reduced: Boolean): PageTransition = if (reduced) {
+        PageTransition(
+            enterDuration = 0,
+            exitDuration = 0,
+            enterSlide = 0f,
+            exitSlide = 0f,
+            enterScaleFrom = 1f,
+            enterScaleTo = 1f,
+            parallax = 0f,
+        )
+    } else {
+        PageTransition(
+            enterDuration = PageEnter,
+            exitDuration = PageExit,
+            enterSlide = 1f,
+            exitSlide = 1f,
+            enterScaleFrom = PageEnterScale,
+            enterScaleTo = 1f,
+            parallax = PageParallaxFraction,
+        )
+    }
 }
 
 /**
@@ -139,3 +243,134 @@ fun Modifier.motionPress(pressedScale: Float = 0.985f): Modifier {
         scaleY = scale
     }
 }
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 页面 / 弹窗转场规格
+//
+// 下面全部是 **@Composable-free 的纯函数**：只吃 `reduced: Boolean`，吐
+// `EnterTransition` / `ExitTransition` / `FiniteAnimationSpec`，不读 CompositionLocal、
+// 不建 State。因此可以在 NavHost / Dialog / 任意地方直接调用，也可以被单测覆盖。
+//
+// 统一原则：
+//   1. 减速动态（paused）时一律返回 `None` / 0 时长，绝不「靠 alpha 掩盖」；
+//   2. 进入与返回严格互逆（进入 slide +1，返回 slide +1），方向感一致；
+//   3. 页面动画的缩放与位移都由 Compose 的 transition 层驱动（NavHost 的
+//      AnimatedContent / AnimatedVisibility 内部即 graphicsLayer），不额外建图层。
+// ══════════════════════════════════════════════════════════════════════════════
+
+/** 页面推进（shared-axis X + 淡入 + 0.96→1 轻微放大）——详情页新推入时使用。 */
+fun sharedAxisXEnter(reduced: Boolean): EnterTransition {
+    val spec = Motion.pageTransition(reduced)
+    if (reduced) return EnterTransition.None
+    return fadeIn(tween(spec.enterDuration, easing = Motion.StandardEasing)) +
+        slideInHorizontally(
+            animationSpec = tween(spec.enterDuration, easing = Motion.EmphasizedEasing),
+        ) { it } +
+        scaleIn(
+            animationSpec = tween(spec.enterDuration, easing = Motion.StandardEasing),
+            initialScale = spec.enterScaleFrom,
+            transformOrigin = TransformOrigin(0.5f, 0.5f),
+        )
+}
+
+/** 页面返回：当前页向右滑出（时长更短），与 [sharedAxisXEnter] 互逆。 */
+fun sharedAxisXExit(reduced: Boolean): ExitTransition {
+    val spec = Motion.pageTransition(reduced)
+    if (reduced) return ExitTransition.None
+    return fadeOut(tween(spec.exitDuration, easing = Motion.StandardEasing)) +
+        slideOutHorizontally(
+            animationSpec = tween(spec.exitDuration, easing = Motion.EmphasizedEasing),
+        ) { it } +
+        scaleOut(
+            animationSpec = tween(spec.exitDuration, easing = Motion.StandardEasing),
+            targetScale = spec.enterScaleFrom,
+            transformOrigin = TransformOrigin(0.5f, 0.5f),
+        )
+}
+
+/** 被覆盖的页面：向左退一小段（视差），并轻微缩到 0.96，形成纵深。 */
+fun sharedAxisXCoveredExit(reduced: Boolean): ExitTransition {
+    val spec = Motion.pageTransition(reduced)
+    if (reduced) return ExitTransition.None
+    return fadeOut(tween(spec.enterDuration, easing = Motion.StandardEasing)) +
+        slideOutHorizontally(
+            animationSpec = tween(spec.enterDuration, easing = Motion.StandardEasing),
+        ) { -(it * spec.parallax).toInt() } +
+        scaleOut(
+            animationSpec = tween(spec.enterDuration, easing = Motion.StandardEasing),
+            targetScale = spec.enterScaleFrom,
+            transformOrigin = TransformOrigin(0.5f, 0.5f),
+        )
+}
+
+/** 返回时被露出的页面：从左侧小幅滑回原位并放大回 1.0。 */
+fun sharedAxisXRevealEnter(reduced: Boolean): EnterTransition {
+    val spec = Motion.pageTransition(reduced)
+    if (reduced) return EnterTransition.None
+    return fadeIn(tween(spec.enterDuration, easing = Motion.StandardEasing)) +
+        slideInHorizontally(
+            animationSpec = tween(spec.enterDuration, easing = Motion.EmphasizedEasing),
+        ) { -(it * spec.parallax).toInt() } +
+        scaleIn(
+            animationSpec = tween(spec.enterDuration, easing = Motion.StandardEasing),
+            initialScale = spec.enterScaleFrom,
+            transformOrigin = TransformOrigin(0.5f, 0.5f),
+        )
+}
+
+/**
+ * 顶层 Tab 切换：只做交叉淡变 + 纵向微位移（2–4dp），不做横向滑入。
+ *
+ * Tab 之间没有层级关系，横向滑动会误导方向感；纵向微位移只是让「新旧画面」
+ * 在交叠时有一点错位感，比纯 alpha 更「厚」。出入时长一致才算真正的交叉淡变。
+ *
+ * @param upward true = 新页从下方 3dp 升上来（Tab 切换用这种）；false = 从上方落下。
+ */
+fun tabCrossfadeEnter(reduced: Boolean, upward: Boolean = true): EnterTransition {
+    if (reduced) return EnterTransition.None
+    val easing = Motion.StandardEasing
+    return fadeIn(tween(Motion.TabCrossfade, easing = easing)) +
+        slideInVertically(animationSpec = tween(Motion.TabCrossfade, easing = easing)) {
+            Motion.TabShift * (if (upward) 1 else -1)
+        }
+}
+
+/** [tabCrossfadeEnter] 的对称退场。 */
+fun tabCrossfadeExit(reduced: Boolean, upward: Boolean = true): ExitTransition {
+    if (reduced) return ExitTransition.None
+    val easing = Motion.StandardEasing
+    return fadeOut(tween(Motion.TabCrossfade, easing = easing)) +
+        slideOutVertically(animationSpec = tween(Motion.TabCrossfade, easing = easing)) {
+            Motion.TabShift * (if (upward) -1 else 1)
+        }
+}
+
+/**
+ * 弹窗/弹层进场弹簧（淡入 + 0.92→1 缩放 + 8dp 上浮）。
+ *
+ * 给 `DialogAppear` 以及任何「自绘浮层」复用；减少动态效果时返回 0 时长 tween，
+ * 调用方拿到的目标值也会退化为静止值，因此不会出现「原地空转」的动画。
+ */
+fun dialogEnterSpec(reduced: Boolean): FiniteAnimationSpec<Float> =
+    if (reduced) {
+        tween(durationMillis = 0)
+    } else {
+        spring(
+            dampingRatio = Motion.SpringEnterDamping,
+            stiffness = Motion.SpringEnterStiffness,
+        )
+    }
+
+/**
+ * 弹层**退场**规格：比进场更快、更「利落」。
+ *
+ * 退场不能用弹簧：阻尼弹簧在归零时会「过冲再回弹」，表现为弹窗已经该消失时又弹回来一下。
+ * 所以退场用短 tween + 出场缓动（[Motion.ExitEasing]，先快后慢），时长约进场的 60%。
+ * 减少动态效果时为 0ms。
+ */
+fun dialogExitSpec(reduced: Boolean): FiniteAnimationSpec<Float> =
+    if (reduced) {
+        tween(durationMillis = 0)
+    } else {
+        tween(durationMillis = Motion.DialogExit, easing = Motion.ExitEasing)
+    }

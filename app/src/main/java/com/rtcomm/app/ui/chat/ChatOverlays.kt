@@ -1,6 +1,5 @@
 package com.rtcomm.app.ui.chat
 
-import com.rtcomm.app.ui.theme.Space
 import com.rtcomm.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -29,6 +28,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Summarize
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
@@ -37,7 +41,9 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Summarize
 import com.rtcomm.app.ui.common.ActionSheet
 import com.rtcomm.app.ui.common.AppAlertDialog
+import com.rtcomm.app.ui.common.AppSheet
 import com.rtcomm.app.ui.common.AppSwitch
+import com.rtcomm.app.ui.common.DialogAppear
 import com.rtcomm.app.ui.common.SheetAction
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,6 +62,8 @@ import com.rtcomm.app.ui.common.Format
 import com.rtcomm.app.ui.common.InitialsAvatar
 import com.rtcomm.app.ui.common.motionPress
 import com.rtcomm.app.ui.theme.Corner
+import com.rtcomm.app.ui.theme.Elevation
+import com.rtcomm.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,6 +149,8 @@ internal fun ForwardMessageDialog(
     )
 }
 
+// ActionSheet 走统一弹层（AppSheet），其 shape/containerColor/dragHandle 在 material3 1.3 仍是实验 API。
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MessageActionDialog(
     m: Message,
@@ -155,6 +165,12 @@ internal fun MessageActionDialog(
     onRecall: () -> Unit,
     onRetry: () -> Unit,
     onAddSticker: () -> Unit,
+    /** 群主/管理员可撤回他人消息（后端已允许，这里放开入口）。 */
+    canRecallOthers: Boolean = false,
+    /** 选中文本后局部复制。 */
+    onSelectText: () -> Unit = {},
+    /** AI 快捷操作：action = translate / explain / summary。 */
+    onAiAction: (String) -> Unit = {},
 ) {
     // 长按操作面板：由居中 AlertDialog 改为带图标、可滑动的底部动作面板（ActionSheet）。
     val plain = when {
@@ -184,6 +200,13 @@ internal fun MessageActionDialog(
             if (isMine && !m.isLocalPending && (m.messageType == "text" || m.messageType == "markdown")) {
                 add(SheetAction(Icons.Filled.Edit, stringResource(R.string.action_edit), onClick = onEdit))
             }
+            // 文本类消息：提供 AI 快捷操作（翻译 / 解释 / 提要点）与局部选择复制。
+            if (!m.content.isNullOrBlank() && (m.messageType == "text" || m.messageType == "markdown")) {
+                add(SheetAction(Icons.Filled.Translate, "AI 翻译", onClick = { onAiAction("translate") }))
+                add(SheetAction(Icons.Filled.Lightbulb, "AI 解释", onClick = { onAiAction("explain") }))
+                add(SheetAction(Icons.Filled.Summarize, "AI 提要点", onClick = { onAiAction("summary") }))
+                add(SheetAction(Icons.Filled.TextFields, "选择文本", onClick = onSelectText))
+            }
             add(SheetAction(Icons.Filled.Checklist, "多选", onClick = onMultiSelect))
             add(SheetAction(Icons.Filled.DeleteOutline, "仅删除本地", destructive = true, onClick = onDeleteLocal))
         }
@@ -191,7 +214,10 @@ internal fun MessageActionDialog(
                 m.sendState == com.rtcomm.app.data.SendState.Queued)) {
             add(SheetAction(Icons.Filled.Refresh, "立即重发", onClick = onRetry))
         }
-        if (isMine && !m.isDeleted && !m.isLocalPending && withinRecallWindow(m)) {
+        // 自己的消息受 2 分钟窗口限制；群主/管理员可撤回他人消息，不受窗口限制（后端一致）。
+        val canRecall = !m.isDeleted && !m.isLocalPending &&
+            ((isMine && withinRecallWindow(m)) || (canRecallOthers && !isMine))
+        if (canRecall) {
             add(SheetAction(Icons.AutoMirrored.Filled.Undo, "撤回", destructive = true, onClick = onRecall))
         }
     }
@@ -279,8 +305,10 @@ internal fun SummarySheet(conversationId: String, onDismiss: () -> Unit) {
     }
     LaunchedEffect(Unit) { reload() }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).fillMaxWidth().heightIn(max = 520.dp)) {
+    // 统一弹层（AppSheet）：圆角/容器色/拖拽把手/减少动态效果一处定义，
+    // 内距也由 AppSheet 统一给出（20dp 横向 / 24dp 底部），这里不再手写。
+    AppSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("会话总结", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Button(
@@ -350,6 +378,8 @@ internal fun MembersSheet(
     var confirmRemove by remember { mutableStateOf<com.rtcomm.app.data.ConversationMember?>(null) }
     var roleTarget by remember { mutableStateOf<com.rtcomm.app.data.ConversationMember?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    /** 待确认的「转让群主」目标。 */
+    var transferTarget by remember { mutableStateOf<com.rtcomm.app.data.ConversationMember?>(null) }
 
     LaunchedEffect(query) {
         val q = query.trim()
@@ -361,9 +391,15 @@ internal fun MembersSheet(
         searching = false
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).fillMaxWidth().heightIn(max = 560.dp)) {
-            Text((conv.name ?: "会话") + " · " + conv.members.size + " 人", style = MaterialTheme.typography.titleMedium)
+    AppSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
+            val ownerCount = conv.members.count { it.role == "owner" }
+            val adminCount = conv.members.count { it.role == "admin" }
+            Text(
+                (conv.name ?: "会话") + " · " + conv.members.size + " 人" +
+                    if (conv.type == "group") "（群主 $ownerCount · 管理员 $adminCount）" else "",
+                style = MaterialTheme.typography.titleMedium,
+            )
             err?.let { Spacer(Modifier.height(6.dp)); Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (canManage) {
                 Spacer(Modifier.height(10.dp))
@@ -399,8 +435,13 @@ internal fun MembersSheet(
             }
             Spacer(Modifier.height(Space.sm))
             HorizontalDivider()
+            // 按「群主 → 管理员 → 成员」排序，配角色徽标比平铺更易读。
+            val rank = mapOf("owner" to 0, "admin" to 1, "member" to 2)
+            val sortedMembers = remember(conv.members) {
+                conv.members.sortedWith(compareBy({ rank[it.role] ?: 3 }, { it.joinedAt ?: "" }))
+            }
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
-                items(conv.members, key = { it.id }) { mem ->
+                items(sortedMembers, key = { it.id }) { mem ->
                     ListItem(
                         modifier = Modifier.animateItem(),
                         leadingContent = { InitialsAvatar(mem.displayName, size = 40.dp, isBot = mem.isBot, avatarUrl = mem.avatarUrl, onClick = { onOpenAvatar(mem) }) },
@@ -420,6 +461,9 @@ internal fun MembersSheet(
                                 if (myRole == "owner" && mem.role != "owner" && mem.id != meId) {
                                     IconButton(enabled = !busy, onClick = { roleTarget = mem }) {
                                         Icon(Icons.Filled.AdminPanelSettings, contentDescription = "设为管理员", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(enabled = !busy, onClick = { transferTarget = mem }) {
+                                        Icon(Icons.Filled.SwapHoriz, contentDescription = "转让群主", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 if (canManage && mem.role != "owner" && mem.id != meId) {
@@ -485,6 +529,27 @@ internal fun MembersSheet(
                 }) { Text(if (isAdmin) "取消管理员" else "设为管理员") }
             },
             dismissButton = { TextButton(onClick = { roleTarget = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    transferTarget?.let { mem ->
+        AppAlertDialog(
+            onDismissRequest = { transferTarget = null },
+            title = { Text("转让群主") },
+            text = { Text("将群主转让给「${mem.displayName}」？转让后你将成为管理员，对方获得群主权限。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = mem
+                    transferTarget = null
+                    busy = true
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { runCatching { Api.transferOwner(conv.id, target.id) } }
+                        busy = false
+                        r.onSuccess { onReload() }
+                        r.onFailure { err = Api.userMessage(it) }
+                    }
+                }) { Text("确认转让") }
+            },
+            dismissButton = { TextButton(onClick = { transferTarget = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     if (confirmLeave) {
@@ -562,22 +627,27 @@ internal fun ChatInfoSheet(
     wallpaper: String?,
     onWallpaper: (String) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+    // 列表型弹层：横向内距交给 AppSheet（0），行/标题自己按 Space 刻度排版，热区保持整行。
+    @OptIn(ExperimentalMaterial3Api::class)
+    AppSheet(
+        onDismissRequest = onDismiss,
+        contentPadding = PaddingValues(start = 0.dp, end = 0.dp, bottom = Space.md),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 20.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = Space.dialogHorizontal, bottom = Space.xs),
             )
             if (!announcement.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
                 ) {
-                    Column(Modifier.padding(12.dp)) {
+                    Column(Modifier.padding(Space.md)) {
                         Text("群公告", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Space.xs))
                         Text(announcement, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                 }
@@ -596,10 +666,10 @@ internal fun ChatInfoSheet(
                 "本会话背景",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = Space.dialogHorizontal, top = Corner.chip, bottom = Space.xs),
             )
             androidx.compose.foundation.layout.FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 FilterChip(
@@ -655,7 +725,7 @@ internal fun InfoSwitch(
         Modifier
             .fillMaxWidth()
             .toggleable(value = checked, onValueChange = { onChange() }, role = Role.Switch)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = Space.lg, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

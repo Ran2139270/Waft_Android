@@ -51,6 +51,8 @@ object AppState {
     val messages = MutableStateFlow<Map<String, List<Message>>>(emptyMap())
     val wsState = MutableStateFlow(WsState.Disconnected)
     val onlineUserIds = MutableStateFlow<Set<String>>(emptySet())
+    /** 待处理好友申请数量（未读红点/通知用；进入通讯录刷新后归零）。 */
+    val pendingFriendRequests = MutableStateFlow(0)
     val typing = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
     val activeConversationId = MutableStateFlow<String?>(null)
     val themeMode = MutableStateFlow("system")

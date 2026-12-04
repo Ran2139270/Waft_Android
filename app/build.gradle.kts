@@ -16,13 +16,13 @@ android {
         applicationId = "com.rtcomm.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 65
-        versionName = "2.3.9"
+        versionCode = 67
+        versionName = "2.4.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
     // ── 签名配置 ────────────────────────────────────────────────
-    // debug：使用本机 debug keystore（可用 local.properties / 环境变量覆盖）。
+    // debug：使用共享 debug keystore（路径经 local.properties / 环境变量注入，不写死在本仓库）。
     // release：正式分发签名，从 local.properties / 环境变量读取，**禁止回退 debug**。
     //   rtcomm.release.keystore / RTCOMM_RELEASE_KEYSTORE
     //   rtcomm.release.storePassword / RTCOMM_RELEASE_STORE_PASSWORD

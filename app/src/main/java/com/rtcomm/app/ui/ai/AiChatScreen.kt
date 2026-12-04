@@ -193,6 +193,12 @@ fun AiChatScreen(
     progress: () -> Float = { 1f },
     /** 上报头部标题实测矩形，作为共享标题移动的终点。 */
     onHeaderTitleBounds: (Rect) -> Unit = {},
+    /**
+     * 双栏内联模式（平板/折叠屏展开时由 [com.rtcomm.app.ui.common.TwoPaneLayout] 的右栏承载）。
+     * 为 true 时顶栏不画返回箭头——右栏常驻，没有「返回列表」这一层。
+     * 手机端默认 false，渲染结果与之前逐像素一致。
+     */
+    inline: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -589,7 +595,8 @@ fun AiChatScreen(
             header = {
             AppTopBarContent(
                 modifier = headerLayer,
-                onBack = onBack,
+                // 双栏右栏没有可返回的上一页：不画返回箭头，避免点了把右栏清空。
+                onBack = if (inline) null else onBack,
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         InitialsAvatar(botName, size = 30.dp, isBot = true, avatarUrl = botAvatar)

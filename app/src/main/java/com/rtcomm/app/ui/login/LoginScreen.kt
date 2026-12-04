@@ -341,7 +341,7 @@ private fun ServerSheet(
                 label = { Text("Base URL") },
                 singleLine = true,
                 isError = err != null,
-                supportingText = { Text(err ?: "必须是无路径参数的 HTTPS 地址，例如 https://your-server.example.com") },
+                supportingText = { Text(err ?: "必须是无路径参数的 HTTPS 地址，例如 https://example.com") },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(Space.md))

@@ -33,6 +33,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -119,6 +120,12 @@ internal fun MessageBubble(
     onForwardTitleBounds: (String, Rect) -> Unit = { _, _ -> },
     onCancelUpload: (Message) -> Unit = {},
     onRetryUpload: (Message) -> Unit = {},
+    /**
+     * 发送失败时点状态图标即重发。
+     * 之前失败只有一个 13dp 的图标，没有任何点击处理，唯一入口是「长按 → 立即重发」，
+     * 在聊天 App 里这是最高频的恢复路径，必须可点。
+     */
+    onRetrySend: (Message) -> Unit = {},
     onToggleSelect: (String) -> Unit = {},
     /** 右滑：进入多选并选中该消息。 */
     onSelect: (String) -> Unit = {},
@@ -437,7 +444,28 @@ internal fun MessageBubble(
                         com.rtcomm.app.data.SendState.Queued ->
                             Icon(Icons.Filled.Schedule, contentDescription = "等待重发", modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         com.rtcomm.app.data.SendState.Failed ->
-                            Icon(Icons.Filled.ErrorOutline, contentDescription = "发送失败", modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.error)
+                            // 失败即可重发，且命中区域 ≥48dp。
+                            // 用 minimumInteractiveComponentSize() 而不是写死 48dp：它把触控目标扩到
+                            // 48dp，但布局尺寸仍是图标本身的 ~20dp，不会把这条气泡的底行撑高。
+                            Box(
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .clickable(
+                                        onClickLabel = "重试发送",
+                                        role = Role.Button,
+                                        onClick = { onRetrySend(m) },
+                                    )
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.ErrorOutline,
+                                    contentDescription = "重试发送",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         else -> Box(Modifier)
                     }
                 }

@@ -24,6 +24,41 @@ object Changelog {
 
     val versions: List<ChangelogVersion> = listOf(
         ChangelogVersion(
+            versionName = "2.4.1",
+            versionCode = 67,
+            date = "2026-12-04",
+            items = listOf(
+                ChangelogItem(NEW, "平板/折叠屏双栏：窗口足够宽时，会话与 AI 助手改为「左列表 + 右对话」并排，不再来回翻页"),
+                ChangelogItem(NEW, "历史更新内容改为层叠纵深卡片：最新版本浮在最上层，滚动时各层差速移动，点开看详情"),
+                ChangelogItem(NEW, "全局伪 3D 光照：面板按「左上受光」呈现高光与右下投影，按压时有抬起的手感"),
+                ChangelogItem(IMPROVE, "弹窗关闭补上退场动画：不再「啪」地消失，改为淡出 + 下落 + 缩回（比进场更利落）"),
+                ChangelogItem(IMPROVE, "底部弹层（新建会话 / 转发 / 成员 / 群信息 / 快捷回复）统一圆角、把手与内边距"),
+                ChangelogItem(IMPROVE, "全局圆角与间距统一到设计刻度，消除各页面手工数值造成的粗细不一"),
+                ChangelogItem(IMPROVE, "双栏下点开会话后按返回键先回到列表，不会再直接退出应用"),
+                ChangelogItem(FIX, "弹窗里点确认后不再立刻消失：删除、踢下线、清除缓存等操作失败时能看到错误提示"),
+                ChangelogItem(FIX, "发送消息失败后，失败气泡可直接点击重发，不必再长按找菜单"),
+                ChangelogItem(FIX, "文件页首次进入不再空白一片，加载中显示骨架、失败可重试"),
+                ChangelogItem(FIX, "通讯录、设备详情、AI 额度三处加载失败后可以重试，不再卡在死路"),
+                ChangelogItem(FIX, "断网时顶部「重新连接」入口点击区域过小，现已放大到易点；列表末项不再被底部按钮遮挡"),
+            ),
+        ),
+        ChangelogVersion(
+            versionName = "2.4.0",
+            versionCode = 66,
+            date = "2026-12-04",
+            items = listOf(
+                ChangelogItem(NEW, "通讯录：好友申请、接受/拒绝、备注名与删除好友；聊天页顶部新增「通讯录」入口"),
+                ChangelogItem(NEW, "收到好友申请时本地通知 + 红点提示，点击即可处理"),
+                ChangelogItem(NEW, "AI 消息快捷操作：长按文本消息可「AI 翻译 / 解释 / 提要点」"),
+                ChangelogItem(NEW, "群主可转让群主：成员面板中一键转让，转让后原群主自动成为管理员"),
+                ChangelogItem(IMPROVE, "群成员列表按「群主 → 管理员 → 成员」排序，并显示各角色人数"),
+                ChangelogItem(IMPROVE, "群主/管理员可撤回群成员的消息（不再只能撤回自己的）"),
+                ChangelogItem(IMPROVE, "发送图片前可选择比例裁剪（原图 / 1:1 / 4:3 / 16:9，居中裁切）"),
+                ChangelogItem(IMPROVE, "重进会话恢复上次阅读位置；长按消息可「选择文本」局部复制"),
+                ChangelogItem(IMPROVE, "会话搜索新增最近搜索历史，空查询时一键复用"),
+            ),
+        ),
+        ChangelogVersion(
             versionName = "2.3.9",
             versionCode = 65,
             date = "2026-12-04",

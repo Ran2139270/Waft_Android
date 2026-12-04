@@ -173,9 +173,17 @@ internal fun ChatInputBar(
         }
     }
 
+    // 单张图片先给一次「原图 / 按比例裁剪」选择；多选与非图片保持原来的直接发送。
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     // 多选：图片/视频/文件均支持一次选多个，逐个独立上传。
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> ->
-        uris.forEach { enqueueMedia(it) }
+        val single = uris.singleOrNull()
+        val mime = single?.let { runCatching { context.contentResolver.getType(it) }.getOrNull() }
+        if (single != null && mime?.startsWith("image/") == true) {
+            pendingCropUri = single
+        } else {
+            uris.forEach { enqueueMedia(it) }
+        }
     }
 
     // 添加自定义表情：复制到私有目录并记入列表（GIF 原样保留）。
@@ -549,6 +557,18 @@ internal fun ChatInputBar(
             },
             dismissButton = {
                 TextButton(onClick = { emojiToDelete = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+
+    // 发送前裁剪：只对刚选中的单张图片弹出一次。
+    pendingCropUri?.let { uri ->
+        ImageCropDialog(
+            uri = uri,
+            onDismiss = { pendingCropUri = null },
+            onSend = { out ->
+                pendingCropUri = null
+                enqueueMedia(out, "image/*")
             },
         )
     }

@@ -2,12 +2,16 @@ package com.rtcomm.app.ui.common
 
 import com.rtcomm.app.ui.theme.Corner
 
+import com.rtcomm.app.ui.theme.Alpha
+import com.rtcomm.app.ui.theme.Elevation
 import com.rtcomm.app.ui.theme.Space
 import com.rtcomm.app.R
 
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -19,40 +23,54 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -402,18 +420,36 @@ fun ConnectionChip(state: WsState, modifier: Modifier = Modifier) {
         WsState.Disconnected -> stringResource(R.string.status_offline) to AppColors.Offline
     }
     val animColor by animateColorAsState(dot, tween(if (reducedMotion) 0 else 220), label = "conn")
+    // 视觉尺寸不变（胶囊约 24dp 高），但整行撑到 48dp 的最小触控高度，
+    // 并把热区横向量补偿回去：胶囊本身仍是 10dp 内距，不能因为放大热区而显胖。
+    // 断网时这是全 App 唯一的手动重连入口，之前实际可点高度约 24dp，最难点中。
     Row(
         modifier
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            // 断开/连接中时可点按手动重连（已连接时不可点，避免无意义操作）。
-            .then(if (state != WsState.Connected) Modifier.clickable { com.rtcomm.app.ws.WsClient.start() } else Modifier)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .heightIn(min = 48.dp)
+            .then(
+                // 连接中对齐：已连接时不可点（避免无意义操作），也不占用无障碍焦点。
+                if (state != WsState.Connected) {
+                    Modifier.clickable(
+                        onClickLabel = "重新连接",
+                        onClick = { com.rtcomm.app.ws.WsClient.start() },
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(animColor))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(animColor))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -469,31 +505,60 @@ fun AppAlertDialog(
     shape: Shape = RoundedCornerShape(Corner.extra),
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        DialogAppear {
-            Surface(
-                shape = shape,
-                color = containerColor,
-                tonalElevation = 6.dp,
-                modifier = modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth(0.92f),
+    // ── 退场编排（关键）───────────────────────────────────────────────
+    // 调用方都是 if (show) { AppAlertDialog(...) } 这种「按需挂载」写法：它们把 show 置 false
+    // 的瞬间，本组件连同整个 Dialog 窗口就被卸载了，窗口里的退场动画根本没机会播。
+    //
+    // 所以窗口的生命周期必须由本组件自己持有：
+    //   1. 首次组合 → 开窗；此后无论父级是否还在，都保持窗口存在（seen=true 记住这件事）；
+    //   2. 收到关闭请求（onDismissRequest / 返回键 / 点外部）→ 只播退场，不立刻关窗；
+    //   3. 退场播完 → 调用父级的 onDismissRequest 让它把 show 置 false，同时关窗。
+    //
+    // 副作用：关闭动画期间本组件会短暂「orphan」（父级已不再渲染它，但它还在组合里）。
+    // 由于父级的状态此时已经不再变化，这是安全的；窗口最多多存活一个动画时长（~140ms）。
+    var seen by remember { mutableStateOf(false) }
+    SideEffect { seen = true }
+    var dismissStarted by remember { mutableStateOf(false) }
+    // 是否还需要保持窗口：只要调用方还在渲染我们，或者退场还没播完，就开着。
+    val visible = remember(seen, dismissStarted) { mutableStateOf(true) }
+
+    if (visible.value) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {
+                if (!dismissStarted) dismissStarted = true
+            },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            DialogAppear(
+                dismissing = dismissStarted,
+                onDismissFinished = {
+                    visible.value = false
+                    onDismissRequest()
+                },
             ) {
-                Column(Modifier.padding(top = 24.dp)) {
-                    if (title != null) {
-                        Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) { title() }
-                    }
-                    if (text != null) {
-                        Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) { text() }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        dismissButton?.invoke()
-                        confirmButton()
+                Surface(
+                    shape = shape,
+                    color = containerColor,
+                    // 浮层层级统一从 Elevation 刻度取，不再各写 4/6/8。
+                    tonalElevation = Elevation.dialog,
+                    modifier = modifier.widthIn(min = 280.dp, max = 560.dp).fillMaxWidth(0.92f),
+                ) {
+                    // 内距收敛到 Space 刻度：标题/正文 24（xl），按钮行 8（sm）。
+                    Column(Modifier.padding(top = Space.xl)) {
+                        if (title != null) {
+                            Box(Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.lg)) { title() }
+                        }
+                        if (text != null) {
+                            Box(Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.xl)) { text() }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = Space.sm, end = Space.sm, bottom = Space.sm),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
                     }
                 }
             }
@@ -504,6 +569,19 @@ fun AppAlertDialog(
 /**
  * 统一的破坏性操作二次确认对话框：文案需写明影响面。
  * 防误触（作废邀请码 / 踢下线 / 清空缓存 / 切换服务器等）。
+ *
+ * **关闭语义**：点「确认」后对话框**不再自动关闭**，由调用方在操作成功后自行收起
+ * （`onConfirm` 里通常 `scope.launch { ...; if (成功) onDismiss() }`）。
+ * 旧实现是「先 onDismiss() 再 onConfirm()」，于是删账号 / 踢下线 / 作废码 / 清缓存
+ * 一旦失败，对话框已经消失，错误提示无处可落，多数调用方只弹个 snackbar 或完全沉默。
+ *
+ * 需要「忙碌中禁用确认键 + 改名文案」的调用方传 [busy]（或直接 [confirmEnabled]），
+ * 这样连点不会发出两次请求。
+ *
+ * @param confirmEnabled 确认键是否可点；默认 true，与旧行为兼容。
+ * @param busy 操作进行中：确认键禁用、文案显示 [busyText]；与 [confirmEnabled] 取与。
+ * @param busyText 忙碌时确认键上的文案。
+ * @param dismissOnConfirm 是否保持旧语义（点了就关）；仅用于「本机操作、不会失败」的调用方。
  */
 @Composable
 fun ConfirmDialog(
@@ -513,41 +591,71 @@ fun ConfirmDialog(
     destructive: Boolean = true,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    confirmEnabled: Boolean = true,
+    busy: Boolean = false,
+    busyText: String = "处理中…",
+    dismissOnConfirm: Boolean = false,
 ) {
     AppAlertDialog(
-        onDismissRequest = onDismiss,
+        // 忙碌期间屏蔽外部点击/返回关窗，避免请求还在飞时弹层被关掉、结果无处呈现。
+        onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = {
             TextButton(
+                enabled = confirmEnabled && !busy,
                 onClick = {
-                    onDismiss()
+                    // 默认不自动关闭：等调用方在成功回调里 onDismiss()，失败时弹层与错误一起留在原地。
+                    if (dismissOnConfirm) onDismiss()
                     onConfirm()
                 },
             ) {
                 Text(
-                    confirmText,
+                    if (busy) busyText else confirmText,
                     color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
 /**
  * 状态淡切：在「加载骨架 / 空状态 / 内容」之间做交叉淡入淡出，替代 `when` 的瞬间切换。
  * 传入一个可比较的状态键（如 "loading"/"empty"/"content"），内容随之淡变。
+ *
+ * 在纯 alpha 之外再叠一点**纵向微位移与本页缩放**（旧内容上浮淡出、新内容下沉淡入），
+ * 让「加载→内容」的切换读起来是「内容落位」而不是「图片换页」。位移/缩放量取自
+ * [Motion.StageShift] / [Motion.PageEnterScale]；减少动态效果时全部归零。
  */
 @Composable
 fun <T> FadeSwap(target: T, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
     val reduced = rememberReducedMotion()
-    androidx.compose.animation.Crossfade(
+    AnimatedContent(
         targetState = target,
         modifier = modifier,
-        animationSpec = tween(if (reduced) 0 else 200),
+        transitionSpec = { stageSwapSpec(reduced) },
         label = "fadeSwap",
     ) { content(it) }
+}
+
+/**
+ * 状态切换的转场规格（[FadeSwap] 与自定义 `AnimatedContent` 共用）。
+ *
+ * 方向固定为「新内容从下方落位、旧内容向上让位」，位移量 = [Motion.StageShift]（8dp），
+ * 因此同一状态反复切换不会出现方向漂移。减少动态效果时返回 0 时长淡变（瞬时）。
+ */
+fun stageSwapSpec(reduced: Boolean): ContentTransform = if (reduced) {
+    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+} else {
+    (fadeIn(tween(Motion.Standard, easing = Motion.StandardEasing)) +
+        slideInVertically(animationSpec = tween(Motion.Standard, easing = Motion.StandardEasing)) {
+            Motion.StageShift
+        }) togetherWith
+        (fadeOut(tween(Motion.Quick, easing = Motion.StandardEasing)) +
+            slideOutVertically(animationSpec = tween(Motion.Quick, easing = Motion.StandardEasing)) {
+                -Motion.StageShift
+            })
 }
 
 /**
@@ -582,25 +690,60 @@ fun FadeInColumn(content: @Composable () -> Unit) {
 }
 
 /**
- * 自实现 `Dialog { ... }` 的统一入场：淡入 + 轻微放大。
+ * 自实现弹层的统一进出场：**淡入 + 0.92→1 缩放 + 8dp 上浮**，退场严格反向。
  *
- * 平台 `AlertDialog` 的出现动画由系统窗口提供，这里只服务自绘弹层
- * （实时终端、头像全屏、加载遮罩等），避免它们「啪」地瞬间出现。
- * 系统「减少动态效果」时直接到位。
+ * 平台 `AlertDialog` 的出现/消失动画由系统窗口决定且无法自定义，这里只服务自绘弹层
+ * （实时终端、头像全屏、加载遮罩、AppAlertDialog 等），避免它们「啪」地出现或消失。
+ *
+ * **进退场由同一个进度驱动**：progress 0→1 为进场、1→0 为退场，
+ * 三条属性（alpha / scale / rise）共用一次插值，不会出现三者相位不齐。
+ *
+ * @param dismissing 是否正在退场。[AppAlertDialog] 用它把「用户点了关闭」和
+ *   「窗口真正卸载」拆成两个时刻：先置 true 播退场，播完再卸载窗口。
+ *   为 null 时退场由父级直接移除窗口负责（此时只有进场）。**滚动时不要传**。
+ * @param onDismissFinished 退场动画播完后回调一次（`reduced` 时也保证回调，只是立即）。
+ *
+ * 实现要点（保证没有重组抖动）：
+ *  - 进度值只在 `graphicsLayer` 的 lambda 里读，**永远不进组合**，动画期间 content 不重组；
+ *  - 弹簧用临界阻尼（[Motion.SpringEnterDamping]），落定不抖；
+ *  - 减少动态效果时进度直接到位，不建动画。
  */
 @Composable
-fun DialogAppear(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun DialogAppear(
+    modifier: Modifier = Modifier,
+    dismissing: Boolean? = null,
+    onDismissFinished: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     val reduced = rememberReducedMotion()
+    val startScale = Motion.dialogEnterScale(reduced)
+    val rise = Motion.dialogRise(reduced)
     val progress = remember { Animatable(if (reduced) 1f else 0f) }
+    // 进场只跑一次。
     LaunchedEffect(Unit) {
-        if (!reduced) progress.animateTo(1f, tween(200, easing = Motion.StandardEasing))
+        if (!reduced && progress.value < 1f) progress.animateTo(1f, dialogEnterSpec(false))
+    }
+    // 退场：只有调用方显式说要退场时才反向播放，播完通知调用方卸载窗口。
+    // 先 snap 到当前值再 animate，避免进场还没跑完就点关闭时出现「跳一下」。
+    LaunchedEffect(dismissing) {
+        if (dismissing == true) {
+            if (reduced) {
+                progress.snapTo(0f)
+            } else {
+                progress.animateTo(0f, dialogExitSpec(false))
+            }
+            onDismissFinished?.invoke()
+        }
     }
     Box(
         modifier.graphicsLayer {
-            alpha = progress.value
-            val s = 0.92f + 0.08f * progress.value
+            // 只在这里读进度：动画期不触发 content 重组，仅重绘。
+            val p = progress.value
+            alpha = p
+            val s = startScale + (1f - startScale) * p
             scaleX = s
             scaleY = s
+            translationY = (1f - p) * rise.dp.toPx()
         },
     ) { content() }
 }
@@ -630,4 +773,79 @@ fun AppSwitch(
             uncheckedBorderColor = MaterialTheme.colorScheme.outline,
         ),
     )
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 统一 bottom sheet：AppSheet
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * 统一底部弹层：把 `ModalBottomSheet` 的**容器圆角 / 容器色 / 拖拽把手 / 内容内距 /
+ * 减少动态效果**一次性定死，调用点只管内容。
+ *
+ * 之前 9 个调用点各自 `ModalBottomSheet(...)`，圆角、容器色、拖拽把手全靠 Material 默认值，
+ * 与对话框（[AppAlertDialog]）的 24dp 圆角 + surfaceContainerHigh 并不一致；
+ * 且「减少动态效果」时弹层依旧用 Material 默认的弹簧滑入。
+ *
+ * 本封装保证：
+ *  - 顶角 [Corner.sheetTop]（22dp），容器色 surfaceContainerHigh，与对话框同一套「浮层」语义；
+ *  - [DragHandle] 恒为居中把手，不再由各调用点决定有无；
+ *  - 「减少动态效果」时内部内容动画全部归零（见 [rememberReducedMotion]），不会有二次动效；
+ *  - 内容默认内距 [Space.dialogHorizontal] / [Space.dialogVertical]；需要贴边滚动的页面传
+ *    `contentPadding = PaddingValues(0.dp)` 自行处理。
+ *
+ * @param sheetState 外部传入以支持「先 hide() 播完再执行动作」（见 ActionSheet 的写法）
+ * @param title 可选标题：传了就在内容上方统一排版
+ * @param showDragHandle 全屏型弹层可关掉，自定义头部
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    title: String? = null,
+    showDragHandle: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(
+        start = Space.dialogHorizontal,
+        end = Space.dialogHorizontal,
+        bottom = Space.dialogVertical,
+    ),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        shape = Corner.sheetTop,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // 把手的配色随容器色（默认取自 surfaceContainerHighest，在自定义容器色上会发灰）。
+        dragHandle = if (showDragHandle) {
+            {
+                BottomSheetDefaults.DragHandle(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = Alpha.disabled),
+                )
+            }
+        } else {
+            null
+        },
+        // 说明：当前 material3（1.3.0）的 ModalBottomSheet 没有 sheetMotionEnabled 参数，
+        // 因此「减少动态效果」时无法关掉 Material 内置的滑入弹簧；这里靠两件事把自动动画降到最小：
+        //  1) 容器圆角/色/把手统一（视觉一致性）；
+        //  2) 内容侧的 FadeSwap / Reveal / DialogAppear 等自绘动画在 reduced 下全部为 0ms，
+        //     不会出现「弹层滑入 + 内部还各自再动一遍」的叠加。
+        // 若后续 material3 升到带 sheetMotionEnabled 的版本，只需在此加一行开关即可。
+    ) {
+        Column(Modifier.fillMaxWidth().padding(contentPadding)) {
+            if (!title.isNullOrBlank()) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(bottom = Space.sm),
+                )
+            }
+            content()
+        }
+    }
 }

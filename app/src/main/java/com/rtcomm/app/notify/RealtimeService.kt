@@ -71,7 +71,21 @@ class RealtimeService : Service() {
     }
 
     private fun handleEvent(e: WsEvent) {
-        if (e.type != "new_message") return
+        when (e.type) {
+            "friend:request" -> {
+                // 待处理计数 +1，并给用户一条本地通知（服务端只推 WS，离线场景由下次拉取补齐）。
+                AppState.pendingFriendRequests.value += 1
+                val from = ((e.data["request"] as? Map<*, *>)?.get("from") as? Map<*, *>)
+                val name = (from?.get("nickname") as? String)?.takeIf { it.isNotBlank() }
+                    ?: (from?.get("username") as? String)
+                    ?: "有人"
+                Notify.showFriendRequest(this, name)
+                return
+            }
+            "friend:removed" -> return
+            "new_message" -> {}
+            else -> return
+        }
         // 每次通知前重新校验总开关，防止服务存活期间用户关闭通知后仍被打扰。
         if (!auth.notificationsEnabled) return
         val convId = e.data["conversationId"] as? String ?: return

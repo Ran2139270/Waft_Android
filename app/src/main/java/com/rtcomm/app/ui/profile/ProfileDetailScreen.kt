@@ -2,6 +2,9 @@ package com.rtcomm.app.ui.profile
 
 import com.rtcomm.app.ui.theme.Space
 
+import com.rtcomm.app.R
+import androidx.compose.ui.res.stringResource
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Column
@@ -25,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -65,12 +69,20 @@ fun ProfileDetailScreen(authStore: AuthStore, onBack: () -> Unit) {
     var showChangePwd by remember { mutableStateOf(false) }
     var showRedeem by remember { mutableStateOf(false) }
     var quota by remember { mutableStateOf<AiQuota?>(null) }
+    /** 额度拉取失败原因；非空时必须从「加载中」里走出来，否则会永远转圈。 */
+    var quotaErr by remember { mutableStateOf<String?>(null) }
+    var quotaLoading by remember { mutableStateOf(true) }
     var info by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    suspend fun loadQuota() {
+        quotaLoading = true; quotaErr = null
         val r = withContext(Dispatchers.IO) { runCatching { Api.aiQuota() } }
         r.onSuccess { quota = it }
+        r.onFailure { quotaErr = Api.userMessage(it) }
+        quotaLoading = false
     }
+
+    LaunchedEffect(Unit) { loadQuota() }
 
     Scaffold(
         topBar = { AppTopBar("个人资料", onBack = onBack) },
@@ -103,8 +115,11 @@ fun ProfileDetailScreen(authStore: AuthStore, onBack: () -> Unit) {
             GroupCard {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     FadeSwap(target = when {
-                        quota == null -> 0
-                        quota!!.unlimited -> 1
+                        // 失败分支必须排在「加载中」之前：旧实现里请求失败后 quota 恒为 null，
+                        // 三元表达式永远停在 0，页面上就是无限「加载中…」。
+                        quotaErr != null && quota == null -> 3
+                        quotaLoading -> 0
+                        quota?.unlimited == true -> 1
                         else -> 2
                     }) { st ->
                         when (st) {
@@ -122,8 +137,19 @@ fun ProfileDetailScreen(authStore: AuthStore, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            3 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    quotaErr.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { scope.launch { loadQuota() } }) {
+                                    Text(stringResource(R.string.action_retry))
+                                }
+                            }
                             else -> {
-                                val q = quota!!
+                                val q = quota ?: return@FadeSwap
                                 Column {
                                     Text(
                                         "剩余 tokens：${q.totalRemaining}（基础 ${q.baseRemaining} + 兑换 ${q.bonusRemaining}）/ 每日 ${q.dailyTokens}",

@@ -230,7 +230,12 @@ fun AdminScreen(onBack: () -> Unit) {
                     Button(onClick = { scope.launch { reload() } }) { Text("查询") }
                 }
 
-                FadeSwap(if (loading && users.isEmpty()) 0 else if (users.isEmpty()) 1 else 2) { st ->
+                // weight(1f) 加在 FadeSwap 上：内容在它自己的作用域里，拿不到外层 Column 的权重，
+                // 否则 LoadingBox 的 fillMaxSize 撑满整屏、骨架只露顶部一截。
+                FadeSwap(
+                    if (loading && users.isEmpty()) 0 else if (users.isEmpty()) 1 else 2,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                ) { st ->
                     when (st) {
                         0 -> LoadingBox()
                         1 -> EmptyState(Icons.Filled.Search, "没有匹配的账号", "换个关键词或筛选条件试试")
@@ -578,8 +583,9 @@ private fun InviteTab(
             Spacer(Modifier.weight(1f))
             Button(onClick = onGenerate) { Text("生成") }
         }
-        // 空状态 ↔ 列表 之间淡切。
-        FadeSwap(target = invites.isEmpty()) { empty ->
+        // 空状态 ↔ 列表 之间淡切。weight(1f)：内容在各自作用域里，拿不到外层 Column 的权重，
+        // 否则 invites 很少时列表只有内容高度、底部留一大片空白。
+        FadeSwap(target = invites.isEmpty(), modifier = Modifier.fillMaxWidth().weight(1f)) { empty ->
             if (empty) {
                 EmptyState(Icons.Filled.CardGiftcard, "还没有邀请码", "点击上方「生成」创建")
             } else {
@@ -693,6 +699,7 @@ private fun AdminConversationRow(
 }
 
 /** 单个账号的管理动作菜单（统一为底部动作面板，与聊天页操作菜单一致）。 */
+@androidx.compose.material3.ExperimentalMaterial3Api
 @Composable
 private fun UserActionDialog(
     user: AdminUser,

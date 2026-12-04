@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
@@ -61,6 +62,13 @@ fun AiScreen(
     onOpenBot: (String, String) -> Unit,
     onBotBounds: (String, Rect) -> Unit = { _, _ -> },
     onBotTitleBounds: (String, Rect) -> Unit = { _, _ -> },
+    /**
+     * 双栏模式（平板/折叠屏展开）：列表由 [com.rtcomm.app.ui.common.TwoPaneLayout] 定宽承载，
+     * 此时不再把列表居中限制在 720dp。手机端默认 false，布局与之前完全一致。
+     */
+    twoPane: Boolean = false,
+    /** 双栏下当前打开在右栏的机器人 id，用于左栏选中高亮。 */
+    selectedId: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -143,10 +151,19 @@ fun AiScreen(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { load(true) } },
             state = rememberPullToRefreshState(),
-            modifier = Modifier.padding(pad).fillMaxSize(),
+            modifier = if (twoPane) {
+                // 双栏左栏已定宽，内层列表不能再回弹/下沉，下拉动作直接交给外层刷新容器。
+                Modifier.padding(pad).fillMaxSize()
+                    .nestedScroll(com.rtcomm.app.ui.common.TopOnlyNestedScrollConnection)
+            } else {
+                Modifier.padding(pad).fillMaxSize()
+            },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.fillMaxWidth().widthIn(max = 720.dp).fillMaxHeight()) {
+            Column(
+                if (twoPane) Modifier.fillMaxSize()
+                else Modifier.fillMaxWidth().widthIn(max = 720.dp).fillMaxHeight(),
+            ) {
                 if (err != null) ErrorBanner(err!!, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
                 quota?.takeIf { !it.unlimited }?.let { QuotaBar(it) }
                 if (bots.isNotEmpty()) {
@@ -164,6 +181,8 @@ fun AiScreen(
                     else if (bots.isEmpty()) 1
                     else if (visibleBots.isEmpty()) 2
                     else 3,
+                    // weight(1f) 加在 FadeSwap 上：内容在它自己的作用域里，拿不到父 Column 的 weight。
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                 ) { st ->
                 when (st) {
                     0 -> LoadingBox()
@@ -176,11 +195,13 @@ fun AiScreen(
                         } else null,
                     )
                     2 -> EmptyState(Icons.Filled.Search, "没有匹配的机器人", "试试其他关键词")
-                    else -> LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    else -> LazyColumn(Modifier.fillMaxSize()) {
                         items(visibleBots, key = { it.id }, contentType = { "bot" }) { b ->
                             BotRow(
                                 b = b,
                                 modifier = Modifier.animateItem(),
+                                /** 只有双栏才高亮：单栏时会话一打开就盖住列表，高亮没有意义。 */
+                                selected = twoPane && selectedId == b.id,
                                 onBounds = { onBotBounds(b.id, it) },
                                 onTitleBounds = { onBotTitleBounds(b.id, it) },
                                 onClick = { onOpenBot(b.id, b.displayName) },
@@ -250,19 +271,46 @@ private fun QuotaBar(q: com.rtcomm.app.data.AiQuota) {
 private fun BotRow(
     b: BotSummary,
     modifier: Modifier = Modifier,
+    /** 双栏选中态：容器换成 secondaryContainer，并在卡片左侧画一条强调条。 */
+    selected: Boolean = false,
     onBounds: (Rect) -> Unit,
     onTitleBounds: (Rect) -> Unit,
     onClick: () -> Unit,
     onOpenAvatar: () -> Unit = {},
 ) {
+    val accentColor = MaterialTheme.colorScheme.primary
     Card(
-        modifier
+        // 命中区域（含上下 5dp 卡片间距）必须 ≥48dp，小屏双栏下才不至于点空。
+        modifier.heightIn(min = 48.dp)
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 5.dp)
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .motionPress(pressedScale = 0.99f)
             .clickable(onClick = onClick),
+        colors = if (selected) {
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        } else {
+            CardDefaults.cardColors()
+        },
     ) {
+        // 外层 Box 只为给强调条提供 matchParentSize 的作用域（卡片高度由内容撑开）。
+        Box(Modifier.fillMaxWidth()) {
+        // 强调条画在左侧 12dp 内边距的前 3dp 上：不占布局宽度，选中/未选中文字位置一致。
+        if (selected) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        drawRect(
+                            color = accentColor,
+                            size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height),
+                        )
+                    },
+            )
+        }
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             InitialsAvatar(b.displayName, isBot = true, online = b.isOnline, avatarUrl = b.avatarUrl, onClick = onOpenAvatar)
             Spacer(Modifier.width(Space.md))
@@ -285,6 +333,7 @@ private fun BotRow(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -116,6 +116,8 @@ fun AccountSwitcherSheet(
             confirmText = stringResource(R.string.action_delete),
             onConfirm = { onRemove(acc) },
             onDismiss = { pendingRemove = null },
+            // 纯本机操作：清本地令牌与缓存，无网络往返，保持「点了就关」。
+            dismissOnConfirm = true,
         )
     }
 }

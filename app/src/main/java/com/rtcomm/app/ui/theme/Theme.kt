@@ -254,12 +254,24 @@ private fun amoledScheme(base: ColorScheme): ColorScheme = base.copy(
     surfaceContainerHighest = Color(0xFF181818),
 )
 
+/**
+ * Material3 组件形状：**全部由 [Corner] 刻度派生**，不再单独写数字。
+ *
+ * 旧实现里 `extraSmall=8.dp`、`medium=18.dp`、`extraLarge=30.dp` 是手写的，
+ * 与 [Corner]（6/12/16/20/24）对不上，结果是同一个组件用 `MaterialTheme.shapes.medium`
+ * 和用 `RoundedCornerShape(Corner.medium)` 会得到 18dp vs 16dp 两种圆角。
+ * 现在两套入口严格一致：
+ *   extraSmall → Corner.chip（6）  small → Corner.small（12）
+ *   medium     → Corner.medium（16） large → Corner.large（20）
+ *   extraLarge → Corner.extra（24）
+ * 需要 [Corner.sheet]（底部弹层顶角 22dp）时直接用 [Corner.sheetTop]，不要新增刻度。
+ */
 private val RtcommShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(Corner.chip),
     small = RoundedCornerShape(Corner.small),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(Corner.extra),
-    extraLarge = RoundedCornerShape(30.dp),
+    medium = RoundedCornerShape(Corner.medium),
+    large = RoundedCornerShape(Corner.large),
+    extraLarge = RoundedCornerShape(Corner.extra),
 )
 
 /** Android 12(API 31) 起支持从壁纸提取配色方案。 */

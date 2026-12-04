@@ -92,12 +92,16 @@ fun CallLogsScreen(onBack: () -> Unit) {
                 )
             }
             if (err != null) ErrorBanner(err!!, onRetry = { scope.launch { load() } })
-            FadeSwap(if (loading && logs.isEmpty()) 0 else if (logs.isEmpty()) 1 else 2) { st ->
+            // weight(1f) 加在 FadeSwap 上：内容在它自己的作用域里，拿不到父 Column 的 weight。
+            FadeSwap(
+                if (loading && logs.isEmpty()) 0 else if (logs.isEmpty()) 1 else 2,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) { st ->
                 when (st) {
                     // 仅在还没有任何数据（含缓存）时才显示 loading，避免每次刷新都遮住已有列表。
                     0 -> LoadingBox()
                     1 -> EmptyState(Icons.Filled.Call, "暂无通话记录", "在聊天页可发起通话")
-                    else -> LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    else -> LazyColumn(Modifier.fillMaxSize()) {
                         items(logs, key = { it.id }) { c -> CallRow(c, modifier = Modifier.animateItem()) }
                     }
                 }

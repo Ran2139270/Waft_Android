@@ -126,7 +126,12 @@ fun DevicesScreen(onOpenDevice: (String) -> Unit) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.fillMaxWidth().widthIn(max = 720.dp).fillMaxHeight()) {
                 if (err != null) ErrorBanner(err!!, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
-                FadeSwap(if (loading && devices.isEmpty()) 0 else if (devices.isEmpty()) 1 else 2) { st ->
+                // weight(1f) 必须加在 FadeSwap 上（内容在它自己的作用域里，拿不到父 Column 的 weight），
+                // 否则 LoadingBox 的 fillMaxSize 撑满整屏、骨架只露顶部一截。
+                FadeSwap(
+                    if (loading && devices.isEmpty()) 0 else if (devices.isEmpty()) 1 else 2,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                ) { st ->
                     when (st) {
                         0 -> LoadingBox()
                         1 -> EmptyState(
@@ -135,7 +140,7 @@ fun DevicesScreen(onOpenDevice: (String) -> Unit) {
                             "注册一台设备后，用 Agent 令牌连接即可远程控制",
                             action = { Button(onClick = { showRegister = true }) { Text("注册设备") } },
                         )
-                        else -> LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        else -> LazyColumn(Modifier.fillMaxSize()) {
                             items(devices, key = { it.id }) { d ->
                                 DeviceRow(d, modifier = Modifier.animateItem()) { onOpenDevice(d.id) }
                             }

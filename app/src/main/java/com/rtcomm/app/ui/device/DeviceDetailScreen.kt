@@ -57,11 +57,14 @@ fun DeviceDetailScreen(deviceId: String, onBack: () -> Unit) {
         val r = withContext(Dispatchers.IO) { runCatching { Api.deviceSessions(deviceId) } }
         r.onSuccess { sessions = it }
     }
-    LaunchedEffect(deviceId) {
+    /** 拉取设备详情 + 会话；失败时保留 [err] 供 ErrorBanner 的重试按钮再次调用。 */
+    suspend fun loadDevice() {
+        err = null
         val r = withContext(Dispatchers.IO) { runCatching { Api.device(deviceId) } }
         r.onSuccess { device = it }; r.onFailure { err = Api.userMessage(it) }
         reloadSessions()
     }
+    LaunchedEffect(deviceId) { loadDevice() }
 
     fun execute(cmd: String) {
         if (cmd.isBlank() || running) return
@@ -105,7 +108,7 @@ fun DeviceDetailScreen(deviceId: String, onBack: () -> Unit) {
                     }
                 }
             }
-            err?.let { ErrorBanner(it) }
+            err?.let { ErrorBanner(it, onRetry = { scope.launch { loadDevice() } }) }
 
             Spacer(Modifier.height(Space.lg))
             Text("执行一次性命令", style = MaterialTheme.typography.titleSmall)

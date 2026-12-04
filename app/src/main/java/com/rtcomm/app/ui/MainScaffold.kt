@@ -101,6 +101,8 @@ object Routes {
     const val ABOUT = "about"
     const val CHANGELOG = "changelog"
     const val STORAGE = "storage"
+    /** 通讯录（好友）。 */
+    const val FRIENDS = "friends"
 
     fun device(deviceId: String) = "device/$deviceId"
 }
@@ -114,6 +116,9 @@ private val TABS = listOf(
     Tab(Routes.FILES, R.string.tab_files, Icons.Filled.Folder),
     Tab(Routes.ME, R.string.tab_me, Icons.Filled.Person),
 )
+
+/** 支持 List-Detail 双栏的标签页：只有会话与 AI 有「列表 + 详情」结构。 */
+private val TWO_PANE_ROUTES = setOf(Routes.CONVERSATIONS, Routes.AI)
 
 @Composable
 fun MainScaffold(authStore: AuthStore) {
@@ -178,6 +183,11 @@ fun MainScaffold(authStore: AuthStore) {
     val configuration = LocalConfiguration.current
     val reducedMotion = com.rtcomm.app.ui.common.rememberReducedMotion()
     val useRail = configuration.screenWidthDp >= 600
+    // 双栏判定必须扣掉 rail：screenWidthDp 是整窗宽度，而会话/AI 页实际拿到的是
+    // 「窗口 − rail(84dp)」。不扣的话 840dp 窗口里只剩 ~756dp，双栏会把右栏挤到 420dp 以下。
+    val railWidth = 84.dp
+    val contentWidthDp = (configuration.screenWidthDp.dp - if (useRail) railWidth else 0.dp)
+    val twoPane = com.rtcomm.app.ui.common.twoPaneEnabled(contentWidthDp)
     // NavigationBar 的实际高度 = 80dp 容器 + 系统 navigation-bar inset（三键导航/横屏会更高）。
     // 底栏以覆盖层绘制，内容区必须预留真实总高度，固定 80dp 会遮住列表末项/FAB。
     val bottomBarSafeArea = 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -196,6 +206,7 @@ fun MainScaffold(authStore: AuthStore) {
                         authStore = authStore,
                         modifier = Modifier.fillMaxSize(),
                         contentBottomInset = contentBottomInset,
+                        twoPane = twoPane,
                         onConversationOverlayChange = { conversationOverlay = it },
                     )
                 }
@@ -210,6 +221,7 @@ fun MainScaffold(authStore: AuthStore) {
                     authStore = authStore,
                     modifier = Modifier.fillMaxSize(),
                     contentBottomInset = contentBottomInset,
+                    twoPane = twoPane,
                     onConversationOverlayChange = { conversationOverlay = it },
                 )
                 androidx.compose.animation.AnimatedVisibility(
@@ -223,9 +235,12 @@ fun MainScaffold(authStore: AuthStore) {
             }
         }
         // 共享 FAB：位于 NavHost 之外，切 Tab 时保持原位；只按路由单独淡入淡出/缩放。
+        // 双栏的会话/AI 标签页下不显示：FAB 固定在窗口 BottomEnd，会压在右栏的聊天输入框上；
+        // 而且双栏列表本身已经有「发起会话 / 新建机器人」的常规入口，FAB 不是唯一路径。
+        // 其它标签页（设备/文件/我的）在双栏宽度下布局没变，FAB 照常显示。
         SharedFab(
             currentRoute = currentRoute,
-            visible = bottomBarVisible,
+            visible = bottomBarVisible && !(twoPane && currentRoute in TWO_PANE_ROUTES),
             reduced = reducedMotion,
             modifier = Modifier
                 .align(androidx.compose.ui.Alignment.BottomEnd)
@@ -405,6 +420,7 @@ private fun tabEnterSmart(reduced: Boolean): AnimatedContentTransitionScope<NavB
 
 /** 顶层标签路由集合：用于区分「标签互切」与「详情页进退」。 */
 private val TAB_ROUTES = TABS.map { it.route }.toSet()
+
 private fun isTabEntry(entry: NavBackStackEntry) = entry.destination.route in TAB_ROUTES
 
 /** 单个路由对应的 FAB 配置；null 表示该页无 FAB。 */
@@ -584,6 +600,8 @@ private fun AppNavHost(
     modifier: Modifier = Modifier,
     /** 底栏安全区：只给标签页内容，详情页与聊天覆盖层保持全屏。 */
     contentBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    /** 双栏（平板/折叠屏展开）：会话与 AI 标签页改用 List-Detail，手机端恒为 false。 */
+    twoPane: Boolean = false,
     onConversationOverlayChange: (Boolean) -> Unit = {},
 ) {
     val reducedMotion = com.rtcomm.app.ui.common.rememberReducedMotion()
@@ -608,11 +626,26 @@ private fun AppNavHost(
             // 重组，若回调每次都是新实例，整张会话列表会被重组+重新布局，正好压在动画第一帧。
             val openCalls: () -> Unit = remember { { nav.navigate(Routes.CALLS) } }
             val overlayChange: (Boolean) -> Unit = remember { { onConversationOverlayChange(it) } }
+            val openFriends: () -> Unit = remember { { nav.navigate(Routes.FRIENDS) } }
             ConversationFlow(
                 onOpenCalls = openCalls,
+                onOpenFriends = openFriends,
                 onOverlayVisibleChange = overlayChange,
                 // 底部安全区交给列表自己承担，覆盖层才能全屏，避免聊天页底部留白。
                 listBottomPadding = contentBottomInset,
+                twoPane = twoPane,
+            )
+        }
+        composable(
+            route = Routes.FRIENDS,
+        ) {
+            com.rtcomm.app.ui.friends.FriendsScreen(
+                onBack = { nav.popBackStack() },
+                onOpenChat = { conversationId ->
+                    // 复用会话页的深链：切回会话标签后由 ExpandFlow 用展开动画打开该会话。
+                    AppState.pendingOpenConversationId.value = conversationId
+                    navigateTab(nav, Routes.CONVERSATIONS)
+                },
             )
         }
         composable(
@@ -626,6 +659,7 @@ private fun AppNavHost(
             AiFlow(
                 listBottomPadding = contentBottomInset,
                 onOverlayVisibleChange = onConversationOverlayChange,
+                twoPane = twoPane,
             )
         }
         composable(

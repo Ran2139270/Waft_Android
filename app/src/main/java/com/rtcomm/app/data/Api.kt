@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.flowOn
  * 所有方法均为阻塞调用，调用方须在 IO 协程中执行。
  */
 object Api {
-    /** 默认服务器地址：公开源码不内置任何生产地址，首次启动需在登录页填写。 */
+    /** 生产地址不随源码分发：构建时通过 local.properties / 环境变量注入，或由用户在登录页填写。 */
     const val DEFAULT_BASE_URL = ""
 
     @Volatile var baseUrl: String = DEFAULT_BASE_URL
@@ -254,6 +254,12 @@ object Api {
     fun conversation(id: String): Conversation? =
         parse<ConversationWrap>(get("/api/conversations/$id")).conversation
 
+    /** 转让群主（仅群主；targetUserId 必须是群成员）。 */
+    fun transferOwner(conversationId: String, targetUserId: String): Conversation? =
+        parse<ConversationWrap>(
+            post("/api/conversations/${enc(conversationId)}/transfer-owner", mapOf("targetUserId" to targetUserId)),
+        ).conversation
+
     fun createConversation(type: String, name: String?, memberIds: List<String>): Conversation? =
         parse<ConversationWrap>(post("/api/conversations", CreateConversationReq(type, name, memberIds))).conversation
 
@@ -446,6 +452,53 @@ object Api {
 
     /** 清除当前头像（保留历史）。 */
     fun clearAvatar(): AvatarUpsertResp = parse(delete("/api/users/me/avatar"))
+
+    // ============ 好友（通讯录）============
+
+    /** 我的好友列表（含备注）。 */
+    fun friends(): List<FriendItem> = parse<FriendsResp>(get("/api/friends")).friends
+
+    /** 收到 / 发出的待处理好友申请。 */
+    fun friendRequests(): FriendRequestsResp = parse(get("/api/friends/requests"))
+
+    /**
+     * 发起好友申请：用用户名（或用户 ID）精确定位目标。
+     * 若对方此前已向我申请，服务端会直接互加并返回 accepted=true。
+     */
+    fun sendFriendRequest(username: String? = null, userId: String? = null, message: String? = null): FriendRequestResult {
+        val body = buildMap<String, Any?> {
+            if (!username.isNullOrBlank()) put("username", username.trim())
+            if (!userId.isNullOrBlank()) put("userId", userId)
+            if (!message.isNullOrBlank()) put("message", message.trim())
+        }
+        return parse(post("/api/friends/requests", body))
+    }
+
+    fun acceptFriendRequest(id: String): FriendItem? =
+        parse<FriendActionResp>(post("/api/friends/requests/${enc(id)}/accept")).friend
+
+    fun rejectFriendRequest(id: String) { post("/api/friends/requests/${enc(id)}/reject") }
+
+    fun cancelFriendRequest(id: String) { post("/api/friends/requests/${enc(id)}/cancel") }
+
+    /** 删除好友（双向解除）。 */
+    fun deleteFriend(friendId: String) { delete("/api/friends/${enc(friendId)}") }
+
+    /** 修改备注（只影响自己这一侧，传 null/空清除）。 */
+    fun setFriendRemark(friendId: String, remark: String?): FriendItem? =
+        parse<FriendActionResp>(patch("/api/friends/${enc(friendId)}", mapOf("remark" to remark))).friend
+
+    // ============ AI 快捷操作 ============
+
+    /** 消息 AI 快捷操作：action = translate / explain / summary / polish。 */
+    fun aiAssist(action: String, text: String, targetLang: String? = null): AiAssistResp {
+        val body = buildMap<String, Any?> {
+            put("action", action)
+            put("text", text)
+            if (!targetLang.isNullOrBlank()) put("targetLang", targetLang)
+        }
+        return parse(post("/api/ai/assist", body))
+    }
 
     /**
      * SSE 流式直聊：逐段发出增量文本。

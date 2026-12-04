@@ -13,6 +13,10 @@ object Space {
     val lg = 16.dp
     val xl = 24.dp
     val xxl = 32.dp
+
+    /** 弹窗/底部弹层的标准内边距：左右内缩与上下收尾（取代散落的 20/24dp）。 */
+    val dialogHorizontal = 20.dp
+    val dialogVertical = 24.dp
 }
 
 /**
@@ -23,8 +27,10 @@ object Space {
  * - [medium] 列表卡片 / 一般容器；
  * - [large] 大卡片 / 资料卡；
  * - [extra] 对话框 / 主输入框；
- * - [sheet] 底部弹层顶角。
- * 之前各页硬编码 6/7/8/10/12/14/16/20/22/24dp 无节奏，统一收敛到这套刻度。
+ * - [sheet] 底部弹层顶角；
+ * - [sheetTop] 底部弹层顶端圆角（Material3 `ModalBottomSheet` 使用，只保留上两角）。
+ *
+ * [MaterialShapes]（见 [RtcommShapes]）直接由本刻度派生，二者不会再次漂移。
  */
 object Corner {
     val chip = 6.dp
@@ -34,6 +40,28 @@ object Corner {
     val large = 20.dp
     val extra = 24.dp
     val sheet = 22.dp
+    val sheetTop = androidx.compose.foundation.shape.RoundedCornerShape(
+        topStart = sheet,
+        topEnd = sheet,
+    )
+}
+
+/**
+ * 全局层级（阴影）刻度。集中此前散落在各处的 `tonalElevation = 1/4/6.dp` 与
+ * `shadowElevation = 8.dp`，保证「同一层级同一阴影」。
+ *
+ * - [flat]     卡片贴在内容面上，不抬升（会话卡片等）；
+ * - [raised]   分组容器 / 列表卡片；
+ * - [overlay]  浮动元素（FAB、悬浮条）；
+ * - [dialog]   对话框与底部弹层容器；
+ * - [window]   浮在内容之上、需要明显投影的横幅 / 覆盖层。
+ */
+object Elevation {
+    val flat = 0.dp
+    val raised = 1.dp
+    val overlay = 4.dp
+    val dialog = 6.dp
+    val window = 8.dp
 }
 
 /**

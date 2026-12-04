@@ -249,6 +249,58 @@ class ScreenRenderTest {
         shoot("25_tablet_settings")
     }
 
+    // ---------- 双栏（平板 / 折叠屏展开）与伪 3D 变体 ----------
+
+    /** 双栏会话页：左栏列表 + 右栏详情，且左栏有选中高亮。 */
+    @Test
+    @Config(qualifiers = "w1280dp-h900dp-mdpi")
+    fun tabletTwoPaneConversations() {
+        AppState.conversations.value = listOf(convGroup, convBob, convBot)
+        render("x") {
+            com.rtcomm.app.ui.chat.ConversationFlow(
+                onOpenCalls = {},
+                twoPane = true,
+            )
+        }
+        waitText("设计评审")
+        shoot("28_tablet_two_pane_conversations")
+    }
+
+    /** 双栏 AI 页：验证第二处双栏接线的布局与选中态。 */
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-mdpi")
+    fun tabletTwoPaneAi() {
+        PrefsCache.save(context, "bots", Gson().toJson(bots))
+        render("x") {
+            com.rtcomm.app.ui.ai.AiFlow(twoPane = true)
+        }
+        waitText("助手小R")
+        shoot("29_tablet_two_pane_ai")
+    }
+
+    /** 历史更新内容：伪 3D 层叠卡片（最外层 + 展开态）。 */
+    @Test
+    fun changelogLight() {
+        render("x") { com.rtcomm.app.ui.update.ChangelogScreen(onBack = {}) }
+        waitText("历史更新")
+        shoot("33_changelog_light")
+    }
+
+    @Test
+    fun changelogDark() {
+        render("x", themeMode = "dark") { com.rtcomm.app.ui.update.ChangelogScreen(onBack = {}) }
+        waitText("历史更新")
+        shoot("34_changelog_dark")
+    }
+
+    /** 关于页：历史更新入口卡（伪 3D 层叠）。 */
+    @Test
+    fun aboutWithChangelogEntry() {
+        render("x") { AboutScreen(authStore = AuthStore(context), onBack = {}) }
+        waitText("历史更新内容")
+        shoot("35_about_changelog_entry")
+    }
+
     // ---------- 大字号（应用内 1.3×）变体 ----------
 
     @Test

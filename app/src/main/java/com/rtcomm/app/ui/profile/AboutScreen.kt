@@ -8,6 +8,9 @@ import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rtcomm.app.ui.common.depthSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Description
@@ -135,8 +140,10 @@ fun AboutScreen(authStore: AuthStore, onBack: () -> Unit, onOpenChangelog: () ->
             SectionTitle("更新")
             GroupCard {
                 NavRow(Icons.Filled.SystemUpdate, "检查更新", "当前版本 ${com.rtcomm.app.data.AppVersion.name(context)}") { showUpdate = true }
-                NavRow(Icons.Filled.Description, "历史更新内容", "查看全部版本的更新记录") { onOpenChangelog() }
             }
+            // 历史更新：用带纵深层的入口卡替代普通列表行——最近三版叠在一起，
+            // 一眼看出「一共有几版、最近改了什么」，点击进 3D 层叠页。
+            ChangelogEntry(onOpenChangelog)
             SectionTitle("诊断与支持")
             GroupCard {
                 NavRow(Icons.Filled.BugReport, "复制诊断信息", "不包含聊天内容、账号或令牌；含最近崩溃记录") {
@@ -172,6 +179,8 @@ fun AboutScreen(authStore: AuthStore, onBack: () -> Unit, onOpenChangelog: () ->
             confirmText = "切换并退出登录",
             onConfirm = { switchServer(url) },
             onDismiss = { pendingServerUrl = null },
+            // 纯本机操作（清会话/清缓存/写地址），不等待网络返回，保持「点了就关」。
+            dismissOnConfirm = true,
         )
     }
     if (showLicense) {
@@ -253,5 +262,90 @@ fun AboutScreen(authStore: AuthStore, onBack: () -> Unit, onOpenChangelog: () ->
                 }) { Text("清除") }
             },
         )
+    }
+}
+
+/**
+ * 「历史更新内容」入口卡（伪 3D 层叠）：
+ * 下方垫两片逐级内收的薄层表示「压着的更早版本」，主卡带受压光照与最近两版摘要。
+ */
+@Composable
+private fun ChangelogEntry(onOpen: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val press = com.rtcomm.app.ui.common.rememberPressLift(com.rtcomm.app.ui.common.LiftSpec.Card)
+    val light = com.rtcomm.app.ui.common.LocalLightDirection.current
+    val latest = com.rtcomm.app.ui.update.Changelog.versions
+    if (latest.isEmpty()) return
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)) {
+        Box {
+            // 两片后退层：只露出底部边缘，形成「一叠卡」的厚度。
+            listOf(2, 1).forEach { step ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = (step * 7).dp)
+                        .height(18.dp)
+                        .padding(top = 2.dp)
+                        .background(scheme.onSurface.copy(alpha = 0.04f + step * 0.012f), RoundedCornerShape(com.rtcomm.app.ui.theme.Corner.medium)),
+                )
+            }
+            com.rtcomm.app.ui.common.DepthGlassPanel(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(press.modifier)
+                    .clickable(onClick = onOpen),
+                lift = press.lift(),
+                corner = com.rtcomm.app.ui.theme.Corner.medium,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 立体版本牌
+                    Box(
+                        Modifier
+                            .size(44.dp)
+                            .depthSurface(
+                                lift = 0.2f,
+                                corner = com.rtcomm.app.ui.theme.Corner.small,
+                                light = light,
+                                ambient = scheme.onSurface,
+                            )
+                            .background(scheme.primary, RoundedCornerShape(com.rtcomm.app.ui.theme.Corner.small)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            latest.first().versionName.substringAfterLast('.'),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onPrimary,
+                        )
+                    }
+                    Spacer(Modifier.width(Space.md))
+                    Column(Modifier.weight(1f)) {
+                        Text("历史更新内容", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(
+                            "${latest.size} 个版本 · 最新 ${latest.first().versionName}（${latest.first().date}）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            latest.first().items.firstOrNull()?.text.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }

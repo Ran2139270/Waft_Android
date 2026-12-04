@@ -13,7 +13,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -49,6 +53,7 @@ import com.rtcomm.app.data.Conversation
 import com.rtcomm.app.data.PublicUser
 import com.rtcomm.app.ui.common.ActionSheet
 import com.rtcomm.app.ui.common.AppAlertDialog
+import com.rtcomm.app.ui.common.AppSheet
 import com.rtcomm.app.ui.common.AppTopBar
 import com.rtcomm.app.ui.common.ConnectionChip
 import com.rtcomm.app.ui.common.EmptyState
@@ -70,9 +75,18 @@ import kotlinx.coroutines.withContext
 fun ConversationsScreen(
     onOpenChat: (String) -> Unit,
     onOpenCalls: () -> Unit,
+    /** 打开通讯录（好友）页面。 */
+    onOpenFriends: () -> Unit = {},
     onConversationBounds: (String, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     /** 卡片标题的实测矩形：共享标题必须从这里精确起步，不能用估算偏移。 */
     onConversationTitleBounds: (String, androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
+    /**
+     * 双栏模式（平板/折叠屏展开）：由 [com.rtcomm.app.ui.common.TwoPaneLayout] 提供固定宽度的左栏，
+     * 此时不能再把列表居中限制在 720dp，否则会缩进成一小条。手机端默认 false，布局与之前完全一致。
+     */
+    twoPane: Boolean = false,
+    /** 双栏下当前打开在右栏的会话 id，用于左栏选中高亮；null 表示未选中。 */
+    selectedId: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -89,6 +103,8 @@ fun ConversationsScreen(
     var showNew by remember { mutableStateOf(false) }
     // 搜索词用 rememberSaveable：后台被系统回收再回来时不至于清空。
     var query by rememberSaveable { mutableStateOf("") }
+    /** 搜索历史（本地保存，空查询时展示为快捷标签）。 */
+    var searchHistory by remember { mutableStateOf(com.rtcomm.app.data.SearchHistory.load(context)) }
     var leaveTarget by remember { mutableStateOf<Conversation?>(null) }
     /** 会话长按菜单目标（免打扰 / 退出）。 */
     var actionConv by remember { mutableStateOf<Conversation?>(null) }
@@ -120,7 +136,14 @@ fun ConversationsScreen(
         searchingMessages = true
         // 取消（换关键词/离开页面）必须继续抛出：否则旧请求失败会覆盖新关键词的结果。
         val res = withContext(Dispatchers.IO) { runCatchingCancellable { Api.searchMessages(q, limit = 20) } }
-        res.onSuccess { msgHits = it.results }
+        res.onSuccess {
+            msgHits = it.results
+            // 有结果才记入历史：避免把随手敲错的半截词也存下来。
+            if (it.results.isNotEmpty()) {
+                com.rtcomm.app.data.SearchHistory.add(context, q)
+                searchHistory = com.rtcomm.app.data.SearchHistory.load(context)
+            }
+        }
         res.onFailure { msgHits = emptyList() }
         searchingMessages = false
     }
@@ -163,6 +186,9 @@ fun ConversationsScreen(
 
     // 主界面标题栏固定（pinned）：无论滚到哪里，毛玻璃「会话」标题栏都不会被挤压消失。
     val titleScroll = TopAppBarDefaults.pinnedScrollBehavior()
+    // 双栏左栏：顶栏操作按钮（通讯录/已读/通话）在窄左栏里会把标题挤没，
+    // 因此只保留连接状态与「全部已读」；通讯录与通话记录入口已在底部导航里可达。
+    val showListActions = !twoPane
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -175,6 +201,18 @@ fun ConversationsScreen(
                 title = "会话",
                 scrollBehavior = titleScroll,
                 actions = {
+                    val pendingReqs by AppState.pendingFriendRequests.collectAsState()
+                    if (showListActions) {
+                        IconButton(onClick = onOpenFriends) {
+                            BadgedBox(
+                                badge = {
+                                    if (pendingReqs > 0) {
+                                        Badge { Text(if (pendingReqs > 99) "99+" else "$pendingReqs") }
+                                    }
+                                },
+                            ) { Icon(Icons.Filled.People, contentDescription = "通讯录") }
+                        }
+                    }
                     ConnectionChip(wsState)
                     Spacer(Modifier.width(6.dp))
                     IconButton(
@@ -188,7 +226,9 @@ fun ConversationsScreen(
                             }
                         },
                     ) { Icon(Icons.Filled.DoneAll, contentDescription = "全部标记已读") }
-                    IconButton(onClick = onOpenCalls) { Icon(Icons.Filled.Call, contentDescription = "通话记录") }
+                    if (showListActions) {
+                        IconButton(onClick = onOpenCalls) { Icon(Icons.Filled.Call, contentDescription = "通话记录") }
+                    }
                     Spacer(Modifier.width(Space.xs))
                 },
             )
@@ -202,8 +242,13 @@ fun ConversationsScreen(
             isRefreshing = refreshing,
             onRefresh = { scope.launch { load(true) } },
             state = rememberPullToRefreshState(),
-            // 大屏（平板/折叠屏展开/桌面）下把列表限制在可读宽度并居中，避免整屏横向拉伸。
-            modifier = Modifier.widthIn(max = 720.dp).fillMaxHeight(),
+            // 大屏单栏（平板/折叠屏展开/桌面）下把列表限制在可读宽度并居中，避免整屏横向拉伸。
+            // 双栏时左栏本身已由 TwoPaneLayout 定宽，不能再居中限宽（否则缩成中间一小条）。
+            modifier = if (twoPane) {
+                Modifier.fillMaxSize().nestedScroll(com.rtcomm.app.ui.common.TopOnlyNestedScrollConnection)
+            } else {
+                Modifier.widthIn(max = 720.dp).fillMaxHeight()
+            },
         ) {
             Column(Modifier.fillMaxSize()) {
                 if (err != null) ErrorBanner(err!!, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
@@ -215,11 +260,29 @@ fun ConversationsScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 )
+                if (query.isBlank() && searchHistory.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("最近", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        searchHistory.forEach { h ->
+                            AssistChip(
+                                onClick = { query = h },
+                                label = { Text(h, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
                 FadeSwap(
                     if (loading && convs.isEmpty()) 0
                     else if (convs.isEmpty()) 1
                     else if (visibleConvs.isEmpty() && msgHits.isEmpty() && !searchingMessages) 2
                     else 3,
+                    // weight(1f) 加在 FadeSwap 上：内容在它自己的作用域里，拿不到父 Column 的 weight，
+                    // 否则 LoadingBox 的 fillMaxSize 会撑满整屏、骨架只露顶部一截。
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                 ) { st ->
                 when (st) {
                     0 -> LoadingBox()
@@ -240,6 +303,8 @@ fun ConversationsScreen(
                                 onLongClick = { actionConv = c },
                                 muted = mutedIds.contains(c.id),
                                 pinned = pinnedIds.contains(c.id),
+                                /** 只有双栏才高亮：单栏时会话一打开就会盖住列表，高亮没有意义。 */
+                                selected = twoPane && selectedId == c.id,
                                 draftText = authStore.draftOf(c.id),
                                 onBounds = { onConversationBounds(c.id, it) },
                                 onTitleBounds = { onConversationTitleBounds(c.id, it) },
@@ -360,6 +425,8 @@ private fun ConversationRow(
     muted: Boolean = false,
     pinned: Boolean = false,
     draftText: String = "",
+    /** 双栏选中态：容器换成 secondaryContainer，并在卡片左侧画一条强调条。 */
+    selected: Boolean = false,
     onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     onTitleBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     onOpenAvatar: (com.rtcomm.app.data.ConversationMember) -> Unit = {},
@@ -372,9 +439,23 @@ private fun ConversationRow(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // 与 AI 助手列表的 BotRow 完全同构（Card + motionPress + combinedClickable）：
     // 这样按压缩放与「共享元素展开」两种动画都走同一条路径，观感一致。
+    // 双栏选中态：容器色从 surfaceContainer 换成 secondaryContainer，并画出左侧强调条。
+    // 选中态是「状态」而不是瞬时动画，切换时不做颜色插值（减少动态效果下也无需降级）。
+    val cardColors = if (selected) {
+        CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    } else {
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    }
+    /** 选中强调条颜色：secondaryContainer 底上用 primary 足够醒目，且两套主题都过对比度。 */
+    val accentColor = MaterialTheme.colorScheme.primary
     Card(
         modifier = modifier
             .fillMaxWidth()
+            // 命中区域（含上下 3dp 卡片间距）必须 ≥48dp，否则小屏双栏下点按会失手。
+            .heightIn(min = 48.dp)
             .padding(horizontal = 10.dp, vertical = 3.dp)
             // 共享元素起点要在缩放层之外实测，否则按压时坐标会随缩放漂移。
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
@@ -386,81 +467,100 @@ private fun ConversationRow(
                     onLongClick()
                 },
             ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = cardColors,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            InitialsAvatar(
-                name = title,
-                online = online,
-                isBot = peer?.isBot == true,
-                avatarUrl = if (c.type == "group") c.avatarUrl else peer?.avatarUrl,
-                group = if (c.type == "group") {
-                    c.members.map { com.rtcomm.app.ui.common.AvatarSeed(it.displayName, it.avatarUrl) }
-                } else null,
-                onClick = peer?.let { p -> { onOpenAvatar(p) } },
-            )
-            Spacer(Modifier.width(Space.md))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    // 共享标题的起点：卡片的真实排版位置，精确到像素。
-                    modifier = Modifier.onGloballyPositioned { onTitleBounds(it.boundsInRoot()) },
-                )
-                                val draft = draftText
-                val previewText = remember(
-                    c.id,
-                    draft,
-                    c.lastMessage?.id,
-                    c.lastMessage?.content,
-                    c.lastMessage?.messageType,
-                    c.lastMessage?.isDeleted,
-                ) {
-                    if (draft.isNotBlank()) {
-                        androidx.compose.ui.text.AnnotatedString("[草稿] " + draft.replace("\n", " "))
-                    } else {
-                        lastPreview(c)
-                    }
-                }
-                Text(
-                    previewText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        // 外层 Box 只为给强调条提供 matchParentSize 的作用域（卡片高度由内容撑开）。
+        Box(Modifier.fillMaxWidth()) {
+            // 左侧强调条：只在选中时画，覆盖在左侧 14dp 内边距的前 3dp 上。
+            // 因为它画在内边距范围内、不占用布局宽度，选中/未选中的文字起始位置完全一致。
+            if (selected) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .drawBehind {
+                            drawRect(
+                                color = accentColor,
+                                size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height),
+                            )
+                        },
                 )
             }
-            Spacer(Modifier.width(Space.sm))
-            Column(horizontalAlignment = Alignment.End) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (pinned) {
-                        Icon(
-                            Icons.Filled.PushPin,
-                            contentDescription = "已置顶",
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.width(3.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InitialsAvatar(
+                    name = title,
+                    online = online,
+                    isBot = peer?.isBot == true,
+                    avatarUrl = if (c.type == "group") c.avatarUrl else peer?.avatarUrl,
+                    group = if (c.type == "group") {
+                        c.members.map { com.rtcomm.app.ui.common.AvatarSeed(it.displayName, it.avatarUrl) }
+                    } else null,
+                    onClick = peer?.let { p -> { onOpenAvatar(p) } },
+                )
+                Spacer(Modifier.width(Space.md))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        // 共享标题的起点：卡片的真实排版位置，精确到像素。
+                        modifier = Modifier.onGloballyPositioned { onTitleBounds(it.boundsInRoot()) },
+                    )
+                    val draft = draftText
+                    val previewText = remember(
+                        c.id,
+                        draft,
+                        c.lastMessage?.id,
+                        c.lastMessage?.content,
+                        c.lastMessage?.messageType,
+                        c.lastMessage?.isDeleted,
+                    ) {
+                        if (draft.isNotBlank()) {
+                            androidx.compose.ui.text.AnnotatedString("[草稿] " + draft.replace("\n", " "))
+                        } else {
+                            lastPreview(c)
+                        }
                     }
-                    Text(Format.relative(c.lastMessage?.createdAt ?: c.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        previewText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.height(5.dp))
-                if (muted) {
-                    Text("静音", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(2.dp))
-                }
-                AnimatedVisibility(
-                    visible = c.unreadCount > 0,
-                    enter = scaleIn(tween(if (reducedMotion) 0 else 180)) + fadeIn(tween(if (reducedMotion) 0 else 140)),
-                    exit = scaleOut(tween(if (reducedMotion) 0 else 120)) + fadeOut(tween(if (reducedMotion) 0 else 100)),
-                ) {
-                    Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(if (c.unreadCount > 99) "99+" else c.unreadCount.toString()) }
+                Spacer(Modifier.width(Space.sm))
+                Column(horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (pinned) {
+                            Icon(
+                                Icons.Filled.PushPin,
+                                contentDescription = "已置顶",
+                                modifier = Modifier.size(12.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(3.dp))
+                        }
+                        Text(Format.relative(c.lastMessage?.createdAt ?: c.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    if (muted) {
+                        Text("静音", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
+                    }
+                    AnimatedVisibility(
+                        visible = c.unreadCount > 0,
+                        enter = scaleIn(tween(if (reducedMotion) 0 else 180)) + fadeIn(tween(if (reducedMotion) 0 else 140)),
+                        exit = scaleOut(tween(if (reducedMotion) 0 else 120)) + fadeOut(tween(if (reducedMotion) 0 else 100)),
+                    ) {
+                        Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(if (c.unreadCount > 99) "99+" else c.unreadCount.toString()) }
+                    }
                 }
             }
         }
@@ -588,8 +688,9 @@ private fun NewConversationSheet(
         searching = false
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).fillMaxWidth()) {
+    // 统一弹层：只替换 sheet 容器这一层，内部列表布局保持原样（双栏改造属于另一个任务）。
+    AppSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("发起会话", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.weight(1f))

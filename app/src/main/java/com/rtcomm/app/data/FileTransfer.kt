@@ -437,6 +437,48 @@ object FileTransfer {
         }.getOrDefault(src)
     }
 
+    /**
+     * 发送前中心裁剪为指定宽高比（aspect = 宽 / 高，例如 1f、4f/3f、16f/9f）。
+     * 先落临时文件以便读取 EXIF 方向、把相机照片转正，再按比例中心裁剪并压到最长边 1600px。
+     * @return 裁剪后的临时文件 Uri；失败返回 null。
+     */
+    fun cropCenterToAspect(context: android.content.Context, uri: Uri, aspect: Float): Uri? = runCatching {
+        if (aspect <= 0f) return null
+        val dir = File(context.cacheDir, "crops").apply { mkdirs() }
+        val srcFile = File(dir, "src_${System.currentTimeMillis()}")
+        context.contentResolver.openInputStream(uri)?.use { ins ->
+            srcFile.outputStream().use { outs -> ins.copyTo(outs) }
+        } ?: return null
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(srcFile.absolutePath, bounds)
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) return null
+            val sample = sampleSizeFor(w, h, 1600)
+            var bmp = BitmapFactory.decodeFile(
+                srcFile.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return null
+            bmp = applyExifOrientation(srcFile, bmp)
+            val sw = bmp.width
+            val sh = bmp.height
+            var cw = sw
+            var ch = (sw / aspect).toInt()
+            if (ch > sh) { ch = sh; cw = (sh * aspect).toInt() }
+            cw = cw.coerceIn(1, sw)
+            ch = ch.coerceIn(1, sh)
+            val x = (sw - cw) / 2
+            val y = (sh - ch) / 2
+            val cropped = Bitmap.createBitmap(bmp, x, y, cw, ch)
+            val out = File(dir, "crop_${System.currentTimeMillis()}.jpg")
+            java.io.FileOutputStream(out).use { cropped.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            Uri.fromFile(out)
+        } finally {
+            runCatching { srcFile.delete() }
+        }
+    }.getOrNull()
+
     fun sha256Hex(file: File, cancelled: () -> Boolean = { false }): String {
         val md = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { ins ->

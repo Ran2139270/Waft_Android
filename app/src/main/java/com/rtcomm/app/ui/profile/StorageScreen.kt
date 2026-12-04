@@ -93,7 +93,11 @@ fun StorageScreen(onBack: () -> Unit) {
         },
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.fillMaxWidth().widthIn(max = 720.dp).verticalScroll(rememberScrollState())) {
+        // 这里是 verticalScroll 容器：**不能**给子项加 weight(1f)（无限高度下分配权重会抛异常），
+        // 但外层仍要 fillMaxSize，否则内容不足一屏时 Column 只有内容高度、FadeSwap 状态切换会带着整页跳动。
+        Column(
+            Modifier.fillMaxSize().widthIn(max = 720.dp).verticalScroll(rememberScrollState()),
+        ) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = MaterialTheme.shapes.large,

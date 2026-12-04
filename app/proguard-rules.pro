@@ -20,6 +20,13 @@
 -keepclassmembers class com.rtcomm.app.data.AiQuota { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AiStreamChunk { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AiUsage { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.AiAssistResp { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.FriendActionResp { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.FriendItem { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.FriendRequestItem { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.FriendRequestResult { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.FriendRequestsResp { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.FriendsResp { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AppUpdateInfo { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AuthLoginReq { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AuthLoginResp { <init>(); <fields>; }
