@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -204,11 +206,47 @@ internal fun EditNicknameDialog(current: String, onDismiss: () -> Unit, onSaved:
     )
 }
 
+/** 带显隐切换的密码输入框（修改密码弹窗复用）。 */
+@Composable
+private fun PwdField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    show: Boolean,
+    onToggle: () -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        // 密码键盘：不弹联想/自动更正，也避免把密码当普通文本学进输入法词库。
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+        ),
+        visualTransformation = if (show) androidx.compose.ui.text.input.VisualTransformation.None
+        else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(onClick = onToggle) {
+                Icon(
+                    if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = if (show) "隐藏密码" else "显示密码",
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
 @Composable
 internal fun ChangePasswordDialog(onDismiss: () -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var currentPwd by remember { mutableStateOf("") }
     var newPwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var showCurrent by remember { mutableStateOf(false) }
+    var showNew by remember { mutableStateOf(false) }
+    var showConfirm by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     AppAlertDialog(
@@ -217,28 +255,41 @@ internal fun ChangePasswordDialog(onDismiss: () -> Unit, onChanged: () -> Unit) 
         text = {
             Column {
                 Text(
-                    "修改密码后需要重新登录。",
+                    "修改后将退出登录，需要用新密码重新登录。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(Space.sm))
-                OutlinedTextField(currentPwd, { currentPwd = it }, label = { Text("当前密码") }, singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                PwdField(currentPwd, { currentPwd = it; err = null }, "当前密码", showCurrent) { showCurrent = !showCurrent }
                 Spacer(Modifier.height(Space.sm))
-                OutlinedTextField(newPwd, { newPwd = it }, label = { Text("新密码（≥6 位）") }, singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                PwdField(newPwd, { newPwd = it; err = null }, "新密码（至少 6 位）", showNew) { showNew = !showNew }
+                Spacer(Modifier.height(Space.sm))
+                PwdField(confirmPwd, { confirmPwd = it; err = null }, "确认新密码", showConfirm) { showConfirm = !showConfirm }
+                Spacer(Modifier.height(Space.xs))
+                Text(
+                    "建议使用字母 + 数字组合。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 err?.let { Spacer(Modifier.height(Space.sm)); Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
             TextButton(enabled = !busy, onClick = {
-                if (currentPwd.isBlank() || newPwd.length < 6) { err = "请输入当前密码与至少 6 位新密码"; return@TextButton }
-                busy = true; err = null
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) { runCatching { Api.updateProfile(UpdateProfileReq(currentPassword = currentPwd, password = newPwd)) } }
-                    busy = false
-                    r.onSuccess { onChanged() }
-                    r.onFailure { err = Api.userMessage(it) }
+                when {
+                    currentPwd.isBlank() -> err = "请输入当前密码"
+                    newPwd.length < 6 -> err = "新密码至少 6 位"
+                    newPwd == currentPwd -> err = "新密码不能与当前密码相同"
+                    newPwd != confirmPwd -> err = "两次输入的新密码不一致"
+                    else -> {
+                        busy = true; err = null
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { runCatching { Api.updateProfile(UpdateProfileReq(currentPassword = currentPwd, password = newPwd)) } }
+                            busy = false
+                            r.onSuccess { onChanged() }
+                            r.onFailure { err = Api.userMessage(it) }
+                        }
+                    }
                 }
             }) { Text(if (busy) "提交中…" else "确认修改") }
         },

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +82,7 @@ fun ProfileScreen(
     val avatar = rememberAvatarController()
     var info by remember { mutableStateOf<String?>(null) }
     var showAccounts by remember { mutableStateOf(false) }
+    var showChangePwd by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     var accounts by remember { mutableStateOf(authStore.savedAccounts()) }
 
@@ -198,6 +200,7 @@ fun ProfileScreen(
                     showAccounts = true
                 }
                 NavRow(Icons.Filled.Call, "通话记录", null) { onOpenCalls() }
+                NavRow(Icons.Filled.Lock, "修改密码", "更新登录密码") { showChangePwd = true }
             }
 
             SectionTitle("通用")
@@ -256,6 +259,23 @@ fun ProfileScreen(
             onSwitch = { acc -> showAccounts = false; switchAccount(acc) },
             onAdd = { showAccounts = false; addAccount() },
             onRemove = { acc -> deleteAccount(acc) },
+        )
+    }
+    if (showChangePwd) {
+        ChangePasswordDialog(
+            onDismiss = { showChangePwd = false },
+            onChanged = {
+                showChangePwd = false
+                val snapshot = authStore.snapshot()
+                com.rtcomm.app.data.PrefsCache.clearAccount(context, authStore.currentAccountKey())
+                authStore.forgetAccount(authStore.currentAccountKey())
+                com.rtcomm.app.push.PushRegistrar.unregister()
+                authStore.clearSession(); AppState.reset()
+                WsClient.stop()
+                RealtimeService.stop(context)
+                Notify.cancelAll(context)
+                scope.launch { withContext(Dispatchers.IO) { runCatching { Api.logout(snapshot.baseUrl, snapshot.token) } } }
+            },
         )
     }
 }

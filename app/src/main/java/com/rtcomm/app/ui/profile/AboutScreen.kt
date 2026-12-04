@@ -8,7 +8,9 @@ import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -186,16 +188,47 @@ fun AboutScreen(authStore: AuthStore, onBack: () -> Unit, onOpenChangelog: () ->
         )
     }
     if (showCrash) {
-        val log = com.rtcomm.app.data.CrashLog.latest(context)
+        // 一次只渲染一条：单条最多 48KB，八条全拼进一个 Text 会明显卡顿，所以做翻页。
+        val crashLog = com.rtcomm.app.data.CrashLog
+        val logs = remember(showCrash) { crashLog.entries(context) }
+        var crashIndex by remember(showCrash) { mutableStateOf(0) }
+        val current = logs.getOrNull(crashIndex)
+        // 只在切换条目时读一次文件，避免无关重组反复读盘（单条最多 48KB）。
+        val log = remember(current) { current?.let { crashLog.read(it) } }
         AppAlertDialog(
             onDismissRequest = { showCrash = false },
-            title = { Text("崩溃日志") },
+            title = {
+                Column {
+                    Text("崩溃日志")
+                    if (current != null) {
+                        Text(
+                            "${crashLog.title(current)}（${crashIndex + 1}/${logs.size}）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
             text = {
                 if (log == null) {
                     Text("暂无崩溃记录。\n\n（仅记录异常堆栈、版本与机型，不含消息内容、账号或令牌。）")
                 } else {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                        Text(log, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    Column(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                            Text(log, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        }
+                        if (logs.size > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                TextButton(enabled = crashIndex > 0, onClick = { crashIndex-- }) { Text("上一条") }
+                                TextButton(
+                                    enabled = crashIndex < logs.size - 1,
+                                    onClick = { crashIndex++ },
+                                ) { Text("下一条") }
+                            }
+                        }
                     }
                 }
             },
@@ -214,7 +247,7 @@ fun AboutScreen(authStore: AuthStore, onBack: () -> Unit, onOpenChangelog: () ->
             },
             dismissButton = {
                 TextButton(onClick = {
-                    com.rtcomm.app.data.CrashLog.clear(context)
+                    crashLog.clear(context)
                     crashCount = 0
                     showCrash = false
                 }) { Text("清除") }

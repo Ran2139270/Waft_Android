@@ -54,6 +54,12 @@ fun ChangelogScreen(onBack: () -> Unit) {
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "(${v.versionCode})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             Spacer(Modifier.width(Space.sm))
                             Text(
                                 v.date,

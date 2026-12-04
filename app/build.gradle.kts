@@ -16,13 +16,13 @@ android {
         applicationId = "com.rtcomm.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 63
-        versionName = "2.3.7"
+        versionCode = 65
+        versionName = "2.3.9"
         vectorDrawables { useSupportLibrary = true }
     }
 
     // ── 签名配置 ────────────────────────────────────────────────
-    // debug：使用本机标准 debug keystore（可用 local.properties / 环境变量覆盖）。
+    // debug：使用本机 debug keystore（可用 local.properties / 环境变量覆盖）。
     // release：正式分发签名，从 local.properties / 环境变量读取，**禁止回退 debug**。
     //   rtcomm.release.keystore / RTCOMM_RELEASE_KEYSTORE
     //   rtcomm.release.storePassword / RTCOMM_RELEASE_STORE_PASSWORD
@@ -38,12 +38,7 @@ android {
         fun optProp(key: String, env: String): String? =
             localProps.getProperty(key) ?: System.getenv(env)
         create("rtcommShared") {
-            storeFile = file(
-                prop(
-                    "rtcomm.keystore", "RTCOMM_KEYSTORE",
-                    "${System.getProperty("user.home")}/.android/debug.keystore",
-                ),
-            )
+            storeFile = file(prop("rtcomm.keystore", "RTCOMM_KEYSTORE", "${System.getProperty("user.home")}/.android/debug.keystore"))
             storePassword = prop("rtcomm.keystorePassword", "RTCOMM_KEYSTORE_PASSWORD", "android")
             keyAlias = prop("rtcomm.keyAlias", "RTCOMM_KEY_ALIAS", "androiddebugkey")
             keyPassword = prop("rtcomm.keyPassword", "RTCOMM_KEY_PASSWORD", "android")

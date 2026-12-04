@@ -56,9 +56,28 @@ object CrashLog {
 
     /** 按时间倒序列出记录文件。 */
     fun entries(context: Context): List<File> = runCatching {
+        // 按 mtime 而不是文件名排序：文件名前缀是 "crash-" / "anr-"，字典序会把所有崩溃
+        // 排在所有卡死前面，导致 latest() 看不到更晚发生的 ANR。
         dir(context).listFiles { f -> f.isFile && f.name.endsWith(".txt") }
-            ?.sortedByDescending { it.name } ?: emptyList()
+            ?.sortedByDescending { it.lastModified() } ?: emptyList()
     }.getOrDefault(emptyList())
+
+    /** 记录标题（类型 + 发生时间），供「关于 → 崩溃日志」列表展示。 */
+    fun title(file: File): String {
+        val kind = when {
+            file.name.startsWith("anr-") -> "主线程卡死"
+            file.name.startsWith("crash-") -> "崩溃"
+            else -> "记录"
+        }
+        val millis = file.name.substringAfter('-', "").substringBefore('.').toLongOrNull()
+            ?: return kind
+        val time = java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
+            .format(java.util.Date(millis))
+        return "$kind · $time"
+    }
+
+    /** 读取单条记录；文件已被清理或读取失败返回 null。 */
+    fun read(file: File): String? = runCatching { file.readText() }.getOrNull()
 
     fun clear(context: Context) {
         runCatching { dir(context).listFiles()?.forEach { it.delete() } }

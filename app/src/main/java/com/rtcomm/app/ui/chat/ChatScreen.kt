@@ -7,6 +7,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -268,6 +269,16 @@ fun ChatScreen(
     var showEditGroup by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    // 返回键优先处理页面内的内联浮层，而不是直接退出会话：
+    // 多选模式与搜索栏都不是 Dialog，没有系统返回处理，缺了这段按返回会丢掉整段选择/搜索状态。
+    BackHandler(enabled = selectionMode) {
+        selectionMode = false
+        selectedIds = emptySet()
+    }
+    BackHandler(enabled = !selectionMode && searchOpen) {
+        searchOpen = false
+        searchQuery = ""
+    }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     /** 统一图片查看器起始下标（null = 关闭）。 */

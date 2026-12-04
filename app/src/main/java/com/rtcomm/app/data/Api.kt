@@ -451,15 +451,32 @@ object Api {
      * SSE 流式直聊：逐段发出增量文本。
      * 阻塞式网络读取运行在 [Dispatchers.IO]；调用方在主线程 collect 并更新 UI。
      * 服务端不支持流式（404/405）或中途出错时抛出异常，调用方可回退到 [chatWithBot]。
+     *
+     * @param resumeFrom 「继续生成」的恢复点（已输出的半截回复）。新服务端据此续写且**不把这段
+     *   内容当用户消息入库**；旧服务端会忽略该字段。
      */
-    fun chatWithBotStream(botId: String, message: String, image: String? = null, thinking: Boolean = false): Flow<AiStreamChunk> = flow {
+    fun chatWithBotStream(
+        botId: String,
+        message: String,
+        image: String? = null,
+        thinking: Boolean = false,
+        resumeFrom: String? = null,
+    ): Flow<AiStreamChunk> = flow {
         val gen = currentAuthGeneration()
         val (t, tz) = clientTimeFields()
+        val payload = buildMap<String, Any?> {
+            put("message", message)
+            put("image", image)
+            put("time", t)
+            put("timezone", tz)
+            put("thinking", thinking)
+            if (!resumeFrom.isNullOrBlank()) put("resumeFrom", resumeFrom)
+        }
         val req = Request.Builder()
             .url(url("/api/ai/$botId/chat/stream"))
             .header("Accept", "text/event-stream")
             .apply { if (token.isNotEmpty()) addHeader("Authorization", "Bearer $token") }
-            .post(jsonBody(mapOf("message" to message, "image" to image, "time" to t, "timezone" to tz, "thinking" to thinking)))
+            .post(jsonBody(payload))
             .build()
         val call = streamClient.newCall(req)
         try {
@@ -483,6 +500,24 @@ object Api {
                     val d = obj.get("delta")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotEmpty() }
                     val r = obj.get("reasoning")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotEmpty() }
                     if (d != null || r != null) emit(AiStreamChunk(delta = d, reasoning = r))
+                    if (obj.get("done")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) {
+                        val u = obj.get("usage")?.takeIf { it.isJsonObject }?.asJsonObject
+                        val usage = u?.let {
+                            AiUsage(
+                                promptTokens = it.get("promptTokens")?.takeIf { p -> p.isJsonPrimitive }?.asInt,
+                                completionTokens = it.get("completionTokens")?.takeIf { p -> p.isJsonPrimitive }?.asInt,
+                                totalTokens = it.get("totalTokens")?.takeIf { p -> p.isJsonPrimitive }?.asInt,
+                            )
+                        }
+                        emit(
+                            AiStreamChunk(
+                                done = true,
+                                usage = usage,
+                                model = obj.get("model")?.takeIf { it.isJsonPrimitive }?.asString,
+                                durationMs = obj.get("durationMs")?.takeIf { it.isJsonPrimitive }?.asLong,
+                            ),
+                        )
+                    }
                 }
             }
         } finally {

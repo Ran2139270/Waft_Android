@@ -19,6 +19,7 @@
 -keepclassmembers class com.rtcomm.app.data.AiContextInfo { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AiQuota { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AiStreamChunk { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.AiUsage { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AppUpdateInfo { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AuthLoginReq { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.AuthLoginResp { <init>(); <fields>; }
@@ -57,6 +58,7 @@
 -keepclassmembers class com.rtcomm.app.data.FileMetaWrap { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.ForwardContent { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.ForwardItem { <init>(); <fields>; }
+-keepclassmembers class com.rtcomm.app.data.ForwardReply { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.InviteCheckResp { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.InviteCode { <init>(); <fields>; }
 -keepclassmembers class com.rtcomm.app.data.InviteCodesResp { <init>(); <fields>; }

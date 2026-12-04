@@ -24,6 +24,31 @@ object Changelog {
 
     val versions: List<ChangelogVersion> = listOf(
         ChangelogVersion(
+            versionName = "2.3.9",
+            versionCode = 65,
+            date = "2026-12-04",
+            items = listOf(
+                ChangelogItem(NEW, "AI 回复完成后显示模型、token 用量与生成速度"),
+                ChangelogItem(NEW, "AI 助手新增今日额度概览（已用 / 剩余 / 兑换余额）"),
+                ChangelogItem(NEW, "AI 停止后可「继续生成」，从断点续写且不重复"),
+                ChangelogItem(IMPROVE, "AI 每日额度提升至 100 万 token，长对话不再中途被额度墙拦住"),
+                ChangelogItem(IMPROVE, "AI 上下文上限提升至 20 万 token，按 token 智能裁剪"),
+                ChangelogItem(IMPROVE, "AI 消息新增入场动画，修复用户气泡过大；长回复流式更顺滑"),
+                ChangelogItem(IMPROVE, "「我的 → 账户」可直接修改密码，支持确认密码与显示/隐藏"),
+                ChangelogItem(FIX, "修改密码拒绝与当前相同的密码，并记录改密审计"),
+            ),
+        ),
+        ChangelogVersion(
+            versionName = "2.3.8",
+            versionCode = 64,
+            date = "2026-10-23",
+            items = listOf(
+                ChangelogItem(NEW, "首次公开发布「风驿 · Waft」：新应用名、新图标（风线标记）与开屏动画"),
+                ChangelogItem(NEW, "首次安装即包含 2.3.1–2.3.7 的全部改动，逐版明细见下方对应版本号"),
+                ChangelogItem(FIX, "修复 release 版合并转发中「引用快照」解析异常（ForwardReply 字段被 R8 混淆）"),
+            ),
+        ),
+        ChangelogVersion(
             versionName = "2.3.7",
             versionCode = 63,
             date = "2026-10-17",

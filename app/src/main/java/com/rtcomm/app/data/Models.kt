@@ -470,7 +470,17 @@ data class ChatBotResp(
 )
 
 /** 流式响应分片：正常增量 [delta] 与推理增量 [reasoning] 二选一。 */
-data class AiStreamChunk(val delta: String? = null, val reasoning: String? = null)
+data class AiUsage(val promptTokens: Int? = null, val completionTokens: Int? = null, val totalTokens: Int? = null)
+
+data class AiStreamChunk(
+    val delta: String? = null,
+    val reasoning: String? = null,
+    /** 流结束帧：携带本次用量的 model / usage / 耗时（用于气泡下方展示）。 */
+    val done: Boolean = false,
+    val usage: AiUsage? = null,
+    val model: String? = null,
+    val durationMs: Long? = null,
+)
 
 /** /reset：清空上下文的返回（删除的日志条数）。 */
 data class ResetAiResp(val cleared: Int = 0)

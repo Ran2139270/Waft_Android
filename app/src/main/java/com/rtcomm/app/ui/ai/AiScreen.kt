@@ -74,6 +74,7 @@ fun AiScreen(
     var err by remember { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var quota by remember { mutableStateOf<com.rtcomm.app.data.AiQuota?>(null) }
     val snackbar = remember { SnackbarHostState() }
     // 本地过滤：机器人多时按昵称/用户名快速查找。
     val visibleBots = remember(bots, query) {
@@ -102,6 +103,7 @@ fun AiScreen(
             }
         }
         r.onFailure { err = Api.userMessage(it) }
+        withContext(Dispatchers.IO) { runCatching { Api.aiQuota() }.getOrNull() }?.let { quota = it }
         loading = false; refreshing = false
     }
     LaunchedEffect(Unit) { load(false) }
@@ -146,6 +148,7 @@ fun AiScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.fillMaxWidth().widthIn(max = 720.dp).fillMaxHeight()) {
                 if (err != null) ErrorBanner(err!!, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
+                quota?.takeIf { !it.unlimited }?.let { QuotaBar(it) }
                 if (bots.isNotEmpty()) {
                     OutlinedTextField(
                         value = query,
@@ -213,6 +216,32 @@ fun AiScreen(
                 }
             },
         )
+    }
+}
+
+/** AI 额度概览：今日已用 / 每日额度 / 剩余（含兑换余额）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuotaBar(q: com.rtcomm.app.data.AiQuota) {
+    val total = q.dailyTokens.coerceAtLeast(1)
+    val used = q.tokensUsedToday.coerceAtLeast(0)
+    val frac = (used.toFloat() / total).coerceIn(0f, 1f)
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("今日 AI 额度", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Text("$used / $total tokens", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(4.dp))
+            val extra = buildList {
+                if (q.bonusRemaining > 0) add("兑换余额 ${q.bonusRemaining}")
+                add("剩余 ${q.totalRemaining}")
+            }.joinToString(" · ")
+            Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -314,7 +343,7 @@ private fun CreateBotDialog(onDismiss: () -> Unit, onCreated: (String?) -> Unit)
                 Spacer(Modifier.height(10.dp))
                 Text("性格", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("friendly", "professional", "humorous", "custom").forEach {
+                    listOf("friendly", "professional", "humorous", "teacher", "coder", "custom").forEach {
                         FilterChip(selected = personality == it, onClick = { personality = it }, label = { Text(it) })
                     }
                 }

@@ -36,6 +36,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -144,7 +145,7 @@ internal fun BotConfigDialog(
         r.onSuccess { list -> shareResults = list.filter { it.id != botId } }
     }
 
-    val personalityOptions = listOf("friendly" to "友好", "professional" to "专业", "humorous" to "幽默", "custom" to "自定义")
+    val personalityOptions = listOf("friendly" to "友好", "professional" to "专业", "humorous" to "幽默", "teacher" to "教师", "coder" to "编程", "custom" to "自定义")
     val styleOptions = listOf("concise" to "简洁", "detailed" to "详细", "casual" to "口语")
     val providerOptions = providers.ifEmpty {
         listOf(
@@ -310,12 +311,43 @@ internal fun BotConfigDialog(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun AiBubble(m: AiMsg, showThinking: Boolean, modifier: Modifier = Modifier, onLongPress: () -> Unit) {
+internal fun AiBubble(
+    m: AiMsg,
+    showThinking: Boolean,
+    modifier: Modifier = Modifier,
+    /**
+     * 是否播放入场动画。由调用方决定：`AiMsg.animateIn` 只表示「这条是本次会话新产生的」，
+     * 而 LazyColumn 会把滚出屏幕的 item 移出组合，重进时 `remember` 会重建——
+     * 直接用它初始化 Animatable 会导致「往回滚时旧消息重新淡入」。调用方需过滤已播放过的 id。
+     */
+    animateIn: Boolean = m.animateIn,
+    /** 动画开始时回调一次，用于登记「该 id 已播过」，避免滚动回来重播。 */
+    onEntered: (String) -> Unit = {},
+    onLongPress: () -> Unit,
+) {
     // 大屏下限制气泡宽度，避免 AI 回复在平板上拉满整屏。
     val maxBubbleWidth = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.8f)
         .coerceAtMost(560f).dp
+    // 新消息入场：轻微上浮 + 缩放 + 淡入（尊重「减少动态效果」开关）。
+    val reduced = com.rtcomm.app.ui.common.rememberReducedMotion()
+    val enter = remember(m.id) {
+        androidx.compose.animation.core.Animatable(if (animateIn && !reduced) 0f else 1f)
+    }
+    LaunchedEffect(m.id) {
+        if (animateIn && !reduced && enter.value < 1f) {
+            onEntered(m.id)
+            enter.animateTo(1f, animationSpec = androidx.compose.animation.core.tween(180))
+        }
+    }
     Row(
-        modifier.fillMaxWidth().padding(vertical = 3.dp),
+        modifier.fillMaxWidth().padding(vertical = 3.dp).graphicsLayer {
+            val e = enter.value
+            alpha = e
+            val s = 0.94f + 0.06f * e
+            scaleX = s
+            scaleY = s
+            translationY = (1f - e) * 10.dp.toPx()
+        },
         horizontalArrangement = if (m.fromHuman) Arrangement.End else Arrangement.Start,
     ) {
         // 气泡圆角跟随全局「气泡圆角」设置，与聊天页保持一致。
@@ -348,7 +380,7 @@ internal fun AiBubble(m: AiMsg, showThinking: Boolean, modifier: Modifier = Modi
                     if (m.content.isNotBlank()) {
                         com.rtcomm.app.ui.common.MarkdownText(
                             src = m.content,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier,
                             compact = true,
                         )
                     }
@@ -367,6 +399,14 @@ internal fun AiBubble(m: AiMsg, showThinking: Boolean, modifier: Modifier = Modi
                         StreamingCursor(
                             Modifier.padding(start = 12.dp, bottom = 8.dp),
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
+                    if (!m.streaming && !m.meta.isNullOrBlank()) {
+                        androidx.compose.material3.Text(
+                            m.meta,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
                         )
                     }
                 }
