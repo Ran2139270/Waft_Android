@@ -30,6 +30,7 @@ import com.rtcomm.app.data.FileTransfer
 import com.rtcomm.app.data.UpdateManager
 import com.rtcomm.app.ui.common.AppAlertDialog
 import com.rtcomm.app.ui.common.FadeSwap
+import com.rtcomm.app.ui.common.WaftWavyLine
 
 /**
  * 启动时的新版本提示框：展示更新内容，可「稍后」「跳过此版本」或「立即更新」。
@@ -80,7 +81,7 @@ fun UpdatePromptDialog(
                                 Spacer(Modifier.height(Space.md))
                                 Text("正在下载…", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(6.dp))
-                                LinearProgressIndicator(progress = { d.progress }, modifier = Modifier.fillMaxWidth())
+                                WaftWavyLine(progress = { d.progress })
                                 Spacer(Modifier.height(Space.xs))
                                 Text("${(d.progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
                             }

@@ -39,6 +39,7 @@ import com.rtcomm.app.ui.common.LocalBubbleCorner
 import com.rtcomm.app.ui.common.LocalReduceTransparency
 import com.rtcomm.app.ui.common.LocalReducedMotion
 import com.rtcomm.app.ui.common.LocalRoundedAvatars
+import com.rtcomm.app.ui.common.rememberMotionScheme
 import java.time.LocalTime
 
 private val LightColors = lightColorScheme(
@@ -396,6 +397,9 @@ fun RtcommTheme(
     ) {
         MaterialTheme(
             colorScheme = scheme,
+            // 官方 MotionScheme：一次覆盖全部 M3 组件内置动效（modal sheet / chip / FAB / 状态切换），
+            // 减少动态效果时由 rememberMotionScheme() 注入全 0ms 退化版。
+            motionScheme = rememberMotionScheme(),
             typography = RtcommTypography.withFontFamily(family),
             shapes = RtcommShapes,
             content = content,

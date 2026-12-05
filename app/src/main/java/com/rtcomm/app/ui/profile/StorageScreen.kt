@@ -48,6 +48,7 @@ import com.rtcomm.app.data.StorageManager
 import com.rtcomm.app.ui.common.AppTopBar
 import com.rtcomm.app.ui.common.ConfirmDialog
 import com.rtcomm.app.ui.common.FadeSwap
+import com.rtcomm.app.ui.common.WaftLoadingState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,12 +117,7 @@ fun StorageScreen(onBack: () -> Unit) {
             HorizontalDivider()
             FadeSwap(target = loading) { isLoading ->
                 if (isLoading) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                    }
+                    WaftLoadingState(modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp))
                 } else {
                     Column {
                         entries.forEach { e ->

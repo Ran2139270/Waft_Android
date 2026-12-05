@@ -125,7 +125,7 @@ fun DevicesScreen(onOpenDevice: (String) -> Unit) {
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.fillMaxWidth().widthIn(max = 720.dp).fillMaxHeight()) {
-                if (err != null) ErrorBanner(err!!, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
+                ErrorBanner(err, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
                 // weight(1f) 必须加在 FadeSwap 上（内容在它自己的作用域里，拿不到父 Column 的 weight），
                 // 否则 LoadingBox 的 fillMaxSize 撑满整屏、骨架只露顶部一截。
                 FadeSwap(

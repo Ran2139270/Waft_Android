@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.flowOn
  * 所有方法均为阻塞调用，调用方须在 IO 协程中执行。
  */
 object Api {
-    /** 生产地址不随源码分发：构建时通过 local.properties / 环境变量注入，或由用户在登录页填写。 */
     const val DEFAULT_BASE_URL = ""
 
     @Volatile var baseUrl: String = DEFAULT_BASE_URL

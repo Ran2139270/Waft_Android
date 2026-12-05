@@ -6,23 +6,26 @@ plugins {
     alias(libs.plugins.kotlin.android)
     // Room 注解处理改用 KSP：比 kapt 更快，且原生面向 Kotlin 2。
     alias(libs.plugins.ksp)
+    // Kotlin 2.0+ 必须显式启用 Compose 编译器插件（旧版 composeOptions 已移除）。
+    alias(libs.plugins.compose.compiler)
 }
 
 android {
     namespace = "com.rtcomm.app"
-    compileSdk = 34
+    compileSdk = 37
+    // AGP 9 起支持「次年小版本」SDK（android-37.0），需显式声明 minor。
+    compileSdkMinor = 0
 
     defaultConfig {
         applicationId = "com.rtcomm.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 67
-        versionName = "2.4.1"
+        versionCode = 68
+        versionName = "2.4.2"
         vectorDrawables { useSupportLibrary = true }
     }
 
     // ── 签名配置 ────────────────────────────────────────────────
-    // debug：使用共享 debug keystore（路径经 local.properties / 环境变量注入，不写死在本仓库）。
     // release：正式分发签名，从 local.properties / 环境变量读取，**禁止回退 debug**。
     //   rtcomm.release.keystore / RTCOMM_RELEASE_KEYSTORE
     //   rtcomm.release.storePassword / RTCOMM_RELEASE_STORE_PASSWORD
@@ -78,17 +81,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs = freeCompilerArgs + listOf("-opt-in=kotlin.RequiresOptIn")
-    }
+
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    composeOptions {
-        // Compose Compiler pinned to Kotlin 1.9.24
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
     packaging {
         resources {
@@ -107,6 +103,14 @@ android {
             // Robolectric 截图测试需要访问合并后的资源与清单。
             isIncludeAndroidResources = true
         }
+    }
+}
+
+// Kotlin 2.x：编译器选项在项目级 `kotlin {}` 配置（旧的 android.kotlinOptions 已废弃）。
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.add("-opt-in=kotlin.RequiresOptIn")
     }
 }
 

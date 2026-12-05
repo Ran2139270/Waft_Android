@@ -43,8 +43,10 @@ import com.rtcomm.app.data.AvatarItem
 import com.rtcomm.app.data.FileTransfer
 import com.rtcomm.app.data.PublicUser
 import com.rtcomm.app.ui.common.AppAlertDialog
+import com.rtcomm.app.ui.common.AppSheet
 import com.rtcomm.app.ui.common.DialogAppear
 import com.rtcomm.app.ui.common.InitialsAvatar
+import com.rtcomm.app.ui.common.WaftMorphLoading
 import com.rtcomm.app.ui.common.motionPress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -288,7 +290,7 @@ fun rememberAvatarController(): AvatarController {
                     Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    WaftMorphLoading(contained = false, size = 22.dp, indicatorColor = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(Space.md))
                     Text(label)
                 }
@@ -331,7 +333,7 @@ private fun AvatarViewerSheet(
     onEdit: () -> Unit,
     onCopyId: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+    AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(), contentPadding = PaddingValues(0.dp)) {
         Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 InitialsAvatar(
@@ -400,7 +402,7 @@ private fun AvatarEditSheet(
     onHistory: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+    AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(), contentPadding = PaddingValues(0.dp)) {
         Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
             Text(
                 "修改头像",
@@ -430,7 +432,7 @@ private fun AvatarHistorySheet(
 ) {
     val context = LocalContext.current
     val myId = AppState.currentUser.value?.id
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), contentPadding = PaddingValues(0.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("历史头像", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -455,6 +457,8 @@ private fun AvatarHistorySheet(
                         val url = "${Api.baseUrl.trimEnd('/')}/api/users/$myId/avatars/${a.id}"
                         Box(
                             Modifier
+                                // 头像增删时与其余列表一致：走官方 animateItem 的淡入/位移。
+                                .animateItem()
                                 .aspectRatio(1f)
                                 .clip(CircleShape)
                                 .motionPress(pressedScale = 0.94f)

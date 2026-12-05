@@ -1,6 +1,7 @@
 package com.rtcomm.app.ui.friends
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import com.rtcomm.app.ui.common.EmptyState
 import com.rtcomm.app.ui.common.ErrorBanner
 import com.rtcomm.app.ui.common.InitialsAvatar
 import com.rtcomm.app.ui.common.LoadingBox
+import com.rtcomm.app.ui.common.motionPress
 import com.rtcomm.app.ui.common.ConfirmDialog
 import com.rtcomm.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
@@ -158,7 +160,7 @@ fun FriendsScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
             Column(Modifier.fillMaxWidth().heightIn(max = 980.dp).padding(horizontal = 12.dp)) {
                 if (requests.incoming.isNotEmpty()) {
                     Card(
-                        Modifier.fillMaxWidth().padding(top = 8.dp).clickable { showRequests = true },
+                        Modifier.fillMaxWidth().padding(top = 8.dp).motionPress(0.99f).clickable { showRequests = true },
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(14.dp),
@@ -191,9 +193,7 @@ fun FriendsScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
                 )
                 // 错误必须带重试：之前只是一行红字，加载失败时列表停在旧数据/空列表，
                 // 用户会误以为「没有好友」，且没有任何恢复入口。
-                err?.let {
-                    ErrorBanner(it, onRetry = { scope.launch { loading = true; reload() } })
-                }
+                ErrorBanner(err, onRetry = { scope.launch { loading = true; reload() } })
                 Spacer(Modifier.height(8.dp))
                 when {
                     // 首屏用骨架而不是单个转圈，和会话/设备列表保持一致。
@@ -205,8 +205,11 @@ fun FriendsScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
                     )
                     else -> LazyColumn(Modifier.fillMaxSize()) {
                         items(visible, key = { it.id }) { f ->
-                            FriendRow(f) { detail = f }
-                            HorizontalDivider(Modifier.padding(start = 60.dp))
+                            // 与其它列表一致：插入/删除/重排走官方 animateItem，不再硬跳。
+                            Column(Modifier.animateItem()) {
+                                FriendRow(f) { detail = f }
+                                HorizontalDivider(Modifier.padding(start = 60.dp))
+                            }
                         }
                         item { Spacer(Modifier.height(80.dp)) }
                     }
@@ -247,7 +250,8 @@ fun FriendsScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
 @Composable
 private fun FriendRow(f: FriendItem, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        // 按压跟手抬升：好友列表是全 App 唯一此前没有按压反馈的列表。
+        Modifier.fillMaxWidth().motionPress(0.99f).clickable(onClick = onClick, role = Role.Button).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         InitialsAvatar(f.displayName, size = 44.dp, online = f.isOnline, avatarUrl = f.avatarUrl)

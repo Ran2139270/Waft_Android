@@ -293,6 +293,45 @@ class ScreenRenderTest {
         shoot("34_changelog_dark")
     }
 
+    /** 开屏动画：中段截图（约 0.3s）与终态，验证 logo/文案不重叠、不越界。 */
+    @Test
+    fun splashMid() {
+        AppState.reduceMotion.value = "off"
+        // 关掉自动推进，才能把动画停在中间帧；否则 compose 会把时钟推到 idle，永远截到终态。
+        rule.mainClock.autoAdvance = false
+        render("x") { com.rtcomm.app.ui.splash.WaftSplash() }
+        rule.mainClock.advanceTimeBy(260)
+        shoot("38_splash_mid")
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun splashSettled() {
+        AppState.reduceMotion.value = "off"
+        rule.mainClock.autoAdvance = false
+        render("x") { com.rtcomm.app.ui.splash.WaftSplash() }
+        rule.mainClock.advanceTimeBy(800)
+        shoot("39_splash_settled")
+        rule.mainClock.autoAdvance = true
+    }
+
+    /** 历史更新内容：纵深排布（**关闭减少动态效果**，否则透视被跳过，测不到 3D）。 */
+    @Test
+    fun changelogPerspectiveLight() {
+        AppState.reduceMotion.value = "off"
+        render("x") { com.rtcomm.app.ui.update.ChangelogScreen(onBack = {}) }
+        waitText("历史更新")
+        shoot("36_changelog_perspective_light")
+    }
+
+    @Test
+    fun changelogPerspectiveDark() {
+        AppState.reduceMotion.value = "off"
+        render("x", themeMode = "dark") { com.rtcomm.app.ui.update.ChangelogScreen(onBack = {}) }
+        waitText("历史更新")
+        shoot("37_changelog_perspective_dark")
+    }
+
     /** 关于页：历史更新入口卡（伪 3D 层叠）。 */
     @Test
     fun aboutWithChangelogEntry() {

@@ -20,6 +20,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,6 +117,9 @@ object Motion {
 
     /** 页面级移位的比例常量：位移量 = 屏宽/屏高 × 该比例。集中在这里，避免各写 1/4、1/8。 */
     const val PageParallaxFraction = 0.18f
+
+    /** 被覆盖页的压暗上限：压太多会让人以为页面变灰失效，0.12 只做「退后一层」的暗示。 */
+    const val PageCoveredDim = 0.12f
 
     /** 标准缓动（加速后减速）。 */
     val StandardEasing: Easing = FastOutSlowInEasing
@@ -374,3 +379,38 @@ fun dialogExitSpec(reduced: Boolean): FiniteAnimationSpec<Float> =
     } else {
         tween(durationMillis = Motion.DialogExit, easing = Motion.ExitEasing)
     }
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Material 3 官方 MotionScheme 接入
+//
+// material3 1.5.0 的 MaterialTheme 新增 motionScheme 参数，一次覆盖 62 个 M3 组件
+//（ModalBottomSheet / Chip / FAB / 各类状态切换）的内置动效，不必逐个组件调参。
+// 本 App 统一注入 expressive()；减少动态效果时注入全 0ms 的退化版本——
+// 这也是 material3 1.5.0 下让 ModalBottomSheet 在 reduced-motion 下静止的正确做法
+//（该版本仍没有 sheetMotionEnabled 参数，见 ANDROID.md §11.3.2 的结论）。
+// ══════════════════════════════════════════════════════════════════════════════
+
+/** 全 0ms：所有 M3 组件内置动效瞬时到位（减少动态效果时使用）。 */
+private object InstantMotionScheme : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = tween<T>(durationMillis = 0)
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = tween<T>(durationMillis = 0)
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = tween<T>(durationMillis = 0)
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = tween<T>(durationMillis = 0)
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = tween<T>(durationMillis = 0)
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = tween<T>(durationMillis = 0)
+}
+
+/**
+ * 当前主题应注入的官方 MotionScheme。
+ *
+ * - 正常：`MotionScheme.expressive()` —— M3 Expressive 的弹性、有方向的默认动效；
+ * - 减少动态效果：全 0ms 退化版，保证任何 M3 组件都不再自己动。
+ *
+ * 只该由 [com.rtcomm.app.ui.theme.RtcommTheme] 在根部调用一次。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun rememberMotionScheme(): MotionScheme {
+    val reduced = LocalReducedMotion.current
+    return remember(reduced) { if (reduced) InstantMotionScheme else MotionScheme.expressive() }
+}

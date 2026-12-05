@@ -1,4 +1,7 @@
 package com.rtcomm.app.ui.chat
+
+import com.rtcomm.app.ui.common.WaftWavyCircle
+import com.rtcomm.app.ui.common.WaftWavyLine
 import com.rtcomm.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -915,9 +918,10 @@ fun ChatScreen(
             }
         Column(Modifier.fillMaxSize().padding(top = headerHeight)) {
             Reveal(uploading) {
-                LinearProgressIndicator(progress = { uploadProgress }, modifier = Modifier.fillMaxWidth())
+                // 官方 M3 Expressive 确定性波纹：上传进度直接映射振幅，替代旧 LinearProgressIndicator。
+                WaftWavyLine(progress = { uploadProgress })
             }
-            err?.let { ErrorBanner(it, onRetry = { err = null; scope.launch { loadInitial() } }) }
+            ErrorBanner(err, onRetry = { err = null; scope.launch { loadInitial() } })
             // 会话内搜索：输入框 + 命中列表（本地过滤已加载消息）。
             Reveal(searchOpen) {
                 Column {
@@ -999,7 +1003,7 @@ fun ChatScreen(
                 // 首屏加载 → 空 → 消息列表 之间淡切（与 AI 会话一致），替代硬替换。
                 FadeSwap(target = if (loadingInit && msgs.isEmpty()) 0 else if (msgs.isEmpty()) 1 else 2) { st ->
                 when (st) {
-                    0 -> CircularProgressIndicator(Modifier.align(Alignment.Center), strokeWidth = 3.dp)
+                    0 -> WaftWavyCircle(modifier = Modifier.align(Alignment.Center))
                     1 -> Text("还没有消息，发送第一条吧", Modifier.align(Alignment.Center),
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     else -> LazyColumn(
@@ -1052,7 +1056,8 @@ fun ChatScreen(
                         if (loadingMore) {
                             item(key = "loadingMore") {
                                 Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                                    // 历史消息懒加载：官方圆形波纹替代普通转圈（尺寸小、不抢视线）。
+                                    WaftWavyCircle(size = 22.dp)
                                 }
                             }
                         }

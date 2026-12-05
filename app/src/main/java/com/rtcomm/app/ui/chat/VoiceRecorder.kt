@@ -160,10 +160,12 @@ fun VoiceRecorderButton(
 
     if (recording) {
         // 录制中：显示计时与取消/发送，替代输入行的视觉焦点。
+        // 减少动态效果时目标值与初始值保持一致 → 脉冲停止（全项目最后一个未受 reduced 管控的无限动画）。
+        val reducedMotion = com.rtcomm.app.ui.common.rememberReducedMotion()
         val pulse = rememberInfiniteTransition(label = "rec")
         val pulseAlpha by pulse.animateFloat(
             initialValue = 1f,
-            targetValue = 0.2f,
+            targetValue = if (reducedMotion) 1f else 0.2f,
             animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
             label = "rec-alpha",
         )

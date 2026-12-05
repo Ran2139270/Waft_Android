@@ -112,6 +112,46 @@ class ScreenshotRenderTest {
     }
 
     @Test
+    fun loadingIndicators() {
+        rule.setContent {
+            RtcommTheme(themeMode = "light") {
+                Column(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    Text("Wavy line (indeterminate)", style = MaterialTheme.typography.labelLarge)
+                    com.rtcomm.app.ui.common.WaftWavyLine()
+                    Text("Wavy line (progress 0.4)", style = MaterialTheme.typography.labelLarge)
+                    com.rtcomm.app.ui.common.WaftWavyLine(progress = { 0.4f })
+                    Text("Wavy circle", style = MaterialTheme.typography.labelLarge)
+                    com.rtcomm.app.ui.common.WaftWavyCircle()
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Morph contained", style = MaterialTheme.typography.labelLarge)
+                        com.rtcomm.app.ui.common.WaftMorphLoading()
+                        com.rtcomm.app.ui.common.WaftMorphLoading(contained = false, indicatorColor = MaterialTheme.colorScheme.primary)
+                    }
+                    Box(Modifier.fillMaxWidth().height(200.dp)) {
+                        com.rtcomm.app.ui.common.WaftLoadingState(label = "正在加载…")
+                    }
+                }
+            }
+        }
+        shoot("45_loading_indicators")
+    }
+
+    @Test
+    fun skeletonWithWavy() {
+        rule.setContent {
+            RtcommTheme(themeMode = "light") {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    com.rtcomm.app.ui.common.LoadingBox()
+                }
+            }
+        }
+        shoot("46_skeleton_wavy")
+    }
+
+    @Test
     fun markdown() {
         rule.setContent {
             RtcommTheme(themeMode = "light") {

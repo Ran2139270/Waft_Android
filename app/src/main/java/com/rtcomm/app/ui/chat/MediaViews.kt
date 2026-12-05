@@ -94,6 +94,7 @@ import com.rtcomm.app.ui.theme.Alpha
 import com.rtcomm.app.ui.theme.Corner
 import com.rtcomm.app.ui.common.AppAlertDialog
 import com.rtcomm.app.ui.common.DialogAppear
+import com.rtcomm.app.ui.common.WaftWavyCircle
 import com.rtcomm.app.ui.common.rememberReducedMotion
 import kotlinx.coroutines.delay
 
@@ -314,7 +315,8 @@ fun InlineImage(file: MessageFile, modifier: Modifier = Modifier, onClick: ((Mes
             enter = fadeIn(tween(if (reducedMotion) 0 else 160)),
             exit = fadeOut(tween(if (reducedMotion) 0 else 120)),
         ) {
-            CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
+            // 官方圆形波纹替代普通转圈（图片加载占位）。
+            WaftWavyCircle(size = 26.dp)
         }
         AnimatedVisibility(
             visible = failed,

@@ -6,6 +6,7 @@ import com.rtcomm.app.ui.theme.Space
 import com.rtcomm.app.R
 import com.rtcomm.app.ui.common.AppAlertDialog
 import com.rtcomm.app.ui.common.FadeSwap
+import com.rtcomm.app.ui.common.WaftWavyCircle
 
 import androidx.compose.ui.res.stringResource
 
@@ -120,7 +121,7 @@ fun AvatarCropDialog(
             FadeSwap(target = bmp == null) { isLoading ->
                 if (isLoading) {
                     Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(strokeWidth = 3.dp)
+                        WaftWavyCircle(size = 44.dp)
                     }
                 } else {
                     val current = working

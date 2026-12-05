@@ -11,9 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +80,12 @@ import com.rtcomm.app.ui.profile.ProfileScreen
 import com.rtcomm.app.ui.profile.SettingsScreen
 import com.rtcomm.app.ui.common.Format
 import com.rtcomm.app.ui.common.Motion
+import com.rtcomm.app.ui.common.sharedAxisXCoveredExit
+import com.rtcomm.app.ui.common.sharedAxisXEnter
+import com.rtcomm.app.ui.common.sharedAxisXExit
+import com.rtcomm.app.ui.common.sharedAxisXRevealEnter
+import com.rtcomm.app.ui.common.tabCrossfadeEnter
+import com.rtcomm.app.ui.common.tabCrossfadeExit
 
 object Routes {
     const val CONVERSATIONS = "conversations"
@@ -350,72 +354,29 @@ private fun navigateTab(nav: NavHostController, route: String) {
     }
 }
 
-/**
- * 顶层 Tab 切换用**纯交叉淡入淡出**（crossfade）：新旧两页等时长交叠淡变，不做缩放、
- * 不做位移。原来的「弹性放大 + 轻微上浮」在快速连点时观感生硬（尺度回弹跟手感差），
- * 交叉淡变则始终柔和、且方向中立（Tab 之间无层级，横滑会误导方向感）。
- * 出入时长一致才能形成真正的交叉；系统「减少动态效果」时直接瞬时切换。
+/*
+ * 页面转场统一走 Motion.kt 的官方规格（shared-axis X / crossfade）。
+ *
+ * 之前这里自己维护了一套硬编码 spec，和 Motion.kt 的实现各写一份、逐渐分叉：
+ * 本地版丢掉了官方版的 0.96→1 缩放、被覆盖页 1/4 视差与 reduced-safe 纯函数。
+ * 现在这里只做路由语义分发，数值与曲线只有 Motion.kt 一个来源。
  */
-private fun tabEnterSpec(reduced: Boolean): EnterTransition = if (reduced) {
-    EnterTransition.None
-} else {
-    fadeIn(tween(Motion.TabCrossfade, easing = Motion.StandardEasing))
-}
-
-private fun tabExitSpec(reduced: Boolean): ExitTransition = if (reduced) {
-    ExitTransition.None
-} else {
-    fadeOut(tween(Motion.TabCrossfade, easing = Motion.StandardEasing))
-}
-
-/**
- * 详情页用水平推进（shared-axis X），进入与返回严格互逆：新页从右滑入、返回向右滑出，
- * 被覆盖/露出的页面做 1/4 宽的小幅视差。两套时间参数对称，避免「进入没动画/返回动画不一致」。
- */
-private fun detailPushEnterSpec(reduced: Boolean): EnterTransition = if (reduced) {
-    EnterTransition.None
-} else {
-    fadeIn(tween(220, easing = Motion.StandardEasing)) +
-        slideInHorizontally(tween(300, easing = Motion.EmphasizedEasing)) { it }
-}
-
-private fun detailPopExitSpec(reduced: Boolean): ExitTransition = if (reduced) {
-    ExitTransition.None
-} else {
-    fadeOut(tween(180, easing = Motion.StandardEasing)) +
-        slideOutHorizontally(tween(280, easing = Motion.EmphasizedEasing)) { it }
-}
-
-private fun detailCoveredExitSpec(reduced: Boolean): ExitTransition = if (reduced) {
-    ExitTransition.None
-} else {
-    fadeOut(tween(220, easing = Motion.StandardEasing)) +
-        slideOutHorizontally(tween(300, easing = Motion.StandardEasing)) { -it / 4 }
-}
-
-private fun detailRevealEnterSpec(reduced: Boolean): EnterTransition = if (reduced) {
-    EnterTransition.None
-} else {
-    fadeIn(tween(220, easing = Motion.StandardEasing)) +
-        slideInHorizontally(tween(300, easing = Motion.EmphasizedEasing)) { -it / 4 }
-}
-
 private fun tabEnter(reduced: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    tabEnterSpec(reduced)
+    tabCrossfadeEnter(reduced)
 }
 
 private fun tabExit(reduced: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    tabExitSpec(reduced)
+    tabCrossfadeExit(reduced)
 }
 
 // 标签页被详情页覆盖（exit）或从详情页返回（popEnter）时，改用与详情一致的轻动画；
-// 仅在标签页之间互切时保留 tabEnter/tabExit，因此不影响原有 Tab 切换手感。
+// 仅在标签页之间互切时保留 crossfade，因此不影响原有 Tab 切换手感。
 private fun tabExitSmart(reduced: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    if (isTabEntry(targetState)) tabExitSpec(reduced) else detailCoveredExitSpec(reduced)
+    if (isTabEntry(targetState)) tabCrossfadeExit(reduced) else sharedAxisXCoveredExit(reduced)
 }
 
 private fun tabEnterSmart(reduced: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    if (isTabEntry(initialState)) tabEnterSpec(reduced) else detailRevealEnterSpec(reduced)
+    if (isTabEntry(initialState)) tabCrossfadeEnter(reduced) else sharedAxisXRevealEnter(reduced)
 }
 
 /** 顶层标签路由集合：用于区分「标签互切」与「详情页进退」。 */
@@ -545,11 +506,16 @@ private fun BottomBar(current: String?, onSelect: (String) -> Unit) {
 private fun NavRail(current: String?, onSelect: (String) -> Unit) {
     val convs by AppState.conversations.collectAsState()
     val unread = remember(convs) { convs.sumOf { it.unreadCount } }
+    // 与底栏保持一致：平板/折叠屏上从侧栏切 Tab 也应有触感反馈。
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     NavigationRail(Modifier.width(84.dp)) {
         TABS.forEach { tab ->
             NavigationRailItem(
                 selected = current == tab.route,
-                onClick = { onSelect(tab.route) },
+                onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    onSelect(tab.route)
+                },
                 icon = { TabIcon(tab, if (tab.route == Routes.CONVERSATIONS) unread else 0) },
                 label = { Text(stringResource(tab.label)) },
             )
@@ -609,11 +575,12 @@ private fun AppNavHost(
         navController = nav,
         startDestination = Routes.CONVERSATIONS,
         modifier = modifier.fillMaxSize(),
-        // 详情页：水平推进 shared-axis（进入从右滑入 / 返回向右滑出），减少动态效果时瞬时切换。
-        enterTransition = { detailPushEnterSpec(reducedMotion) },
-        exitTransition = { detailCoveredExitSpec(reducedMotion) },
-        popEnterTransition = { detailRevealEnterSpec(reducedMotion) },
-        popExitTransition = { detailPopExitSpec(reducedMotion) },
+        // 详情页：shared-axis X 推进（进入从右滑入 + 0.96→1 缩放；返回向右滑出），
+        // 被覆盖/露出的页面做小幅视差；减少动态效果时为 None。规格统一在 Motion.kt。
+        enterTransition = { sharedAxisXEnter(reducedMotion) },
+        exitTransition = { sharedAxisXCoveredExit(reducedMotion) },
+        popEnterTransition = { sharedAxisXRevealEnter(reducedMotion) },
+        popExitTransition = { sharedAxisXExit(reducedMotion) },
     ) {
         composable(
             route = Routes.CONVERSATIONS,

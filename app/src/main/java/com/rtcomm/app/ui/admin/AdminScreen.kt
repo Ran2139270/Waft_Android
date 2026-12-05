@@ -68,6 +68,7 @@ import com.rtcomm.app.ui.common.FadeSwap
 import com.rtcomm.app.ui.common.Format
 import com.rtcomm.app.ui.common.InitialsAvatar
 import com.rtcomm.app.ui.common.LoadingBox
+import com.rtcomm.app.ui.common.WaftWavyLine
 import com.rtcomm.app.ui.common.EmptyState
 import com.rtcomm.app.ui.common.Reveal
 import com.rtcomm.app.ui.common.SheetAction
@@ -168,21 +169,20 @@ fun AdminScreen(onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            TabRow(selectedTabIndex = tab) {
+            // 官方 PrimaryTabRow（替代 deprecated TabRow）：指示器随页签做官方弹簧滑动。
+            PrimaryTabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("账号") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("邀请码") })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("会话") })
                 Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("AI 设置") })
                 Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text("额度") })
             }
-            err?.let { ErrorBanner(it, onRetry = { scope.launch { reload() } }) }
+            ErrorBanner(err, onRetry = { scope.launch { reload() } })
 
-            // 加载状态用一条细进度线表示：不遮内容、不跳版，切页签/搜索时也能立刻看到反馈。
+            // 加载状态用一条细波纹进度线表示：不遮内容、不跳版，切页签/搜索时也能立刻看到反馈。
             Box(Modifier.fillMaxWidth().height(4.dp)) {
                 Reveal(loading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
-                    )
+                    WaftWavyLine(amplitude = 0.6f, modifier = Modifier.height(3.dp))
                 }
             }
 
@@ -816,7 +816,7 @@ private fun ConversationViewerScreen(
                     .widthIn(max = 720.dp)
                     .graphicsLayer { alpha = ((progress() - 0.40f) / 0.40f).coerceIn(0f, 1f) },
             ) {
-                if (loading && messages.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (loading && messages.isEmpty()) WaftWavyLine(amplitude = 0.6f)
                 err?.let {
                     Text(
                         it,
@@ -906,7 +906,7 @@ private fun ConversationViewerDialog(
         text = {
             Column(Modifier.heightIn(max = 460.dp)) {
                 Box(Modifier.fillMaxWidth().height(3.dp)) {
-                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+                    if (loading) WaftWavyLine(amplitude = 0.6f, modifier = Modifier.height(3.dp))
                 }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 // 加载 → 空 → 列表 之间淡切。
@@ -1015,8 +1015,8 @@ private fun AiSettingsTab(snackbar: SnackbarHostState) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(Space.sm))
-        if (err != null) ErrorBanner(err!!, onRetry = { scope.launch { load() } })
-        if (loading) { LinearProgressIndicator(Modifier.fillMaxWidth()); Spacer(Modifier.height(Space.sm)) }
+        ErrorBanner(err, onRetry = { scope.launch { load() } })
+        if (loading) { WaftWavyLine(amplitude = 0.6f); Spacer(Modifier.height(Space.sm)) }
 
         LazyColumn(Modifier.weight(1f)) {
             items(ids, key = { it }) { id ->
@@ -1233,7 +1233,7 @@ private fun RedeemCodesTab(
 
         Spacer(Modifier.height(10.dp))
         Text("历史兑换码", style = MaterialTheme.typography.titleSmall)
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) WaftWavyLine(amplitude = 0.6f)
         LazyColumn(Modifier.weight(1f)) {
             items(codes, key = { it.code }) { c ->
                 Card(Modifier.animateItem().fillMaxWidth().padding(vertical = 4.dp)) {

@@ -1,5 +1,9 @@
 package com.rtcomm.app.ui.chat
 
+import com.rtcomm.app.ui.common.WaftMorphLoading
+
+import com.rtcomm.app.ui.common.WaftWavyCircle
+
 import com.rtcomm.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -323,7 +327,7 @@ internal fun SummarySheet(conversationId: String, onDismiss: () -> Unit) {
                         }
                     },
                 ) {
-                    if (generating) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary); Spacer(Modifier.width(6.dp)); Text("生成中…") }
+                    if (generating) { WaftMorphLoading(size = 13.dp, indicatorColor = MaterialTheme.colorScheme.onPrimary, containerColor = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(6.dp)); Text("生成中…") }
                     else Text("生成总结")
                 }
             }
@@ -332,7 +336,7 @@ internal fun SummarySheet(conversationId: String, onDismiss: () -> Unit) {
             // 加载 → 空 → 列表 之间淡切；总结卡片带进入动画。
             FadeSwap(target = if (loading) 0 else if (list.isEmpty()) 1 else 2) { st ->
                 when (st) {
-                    0 -> CircularProgressIndicator(Modifier.padding(16.dp))
+                    0 -> WaftWavyCircle(modifier = Modifier.padding(16.dp), size = 32.dp)
                     1 -> Text("暂无总结，点击「生成总结」创建。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else -> androidx.compose.foundation.lazy.LazyColumn {
                         items(list, key = { it.id }) { s ->

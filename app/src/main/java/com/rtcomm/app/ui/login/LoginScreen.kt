@@ -1,5 +1,7 @@
 package com.rtcomm.app.ui.login
 
+import com.rtcomm.app.ui.common.WaftMorphLoading
+
 import com.rtcomm.app.ui.theme.Space
 import com.rtcomm.app.R
 
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.rtcomm.app.data.Api
 import com.rtcomm.app.data.AppState
 import com.rtcomm.app.data.AuthStore
+import com.rtcomm.app.ui.common.AppSheet
 import com.rtcomm.app.ui.common.ErrorBanner
 import com.rtcomm.app.ui.common.Motion
 import com.rtcomm.app.ui.common.rememberReducedMotion
@@ -156,7 +159,7 @@ private fun LoginCard(
             AuthTextField(username, { username = it }, "用户名", Icons.Filled.Person, ImeAction.Next)
             Spacer(Modifier.height(Space.md))
             PasswordField(password, { password = it }, showPwd) { showPwd = !showPwd }
-            if (err != null) { Spacer(Modifier.height(Space.sm)); ErrorBanner(err!!) }
+            ErrorBanner(err, modifier = Modifier.padding(top = Space.sm), onDismiss = { err = null })
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = {
@@ -180,7 +183,7 @@ private fun LoginCard(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    WaftMorphLoading(size = 16.dp, indicatorColor = MaterialTheme.colorScheme.onPrimary, containerColor = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(Space.sm)); Text("登录中…")
                 } else Text("登 录")
             }
@@ -229,7 +232,7 @@ private fun RegisterCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (err != null) { Spacer(Modifier.height(Space.sm)); ErrorBanner(err!!) }
+            ErrorBanner(err, modifier = Modifier.padding(top = Space.sm), onDismiss = { err = null })
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = {
@@ -259,7 +262,7 @@ private fun RegisterCard(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    WaftMorphLoading(size = 16.dp, indicatorColor = MaterialTheme.colorScheme.onPrimary, containerColor = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(Space.sm)); Text("注册中…")
                 } else Text("注 册")
             }
@@ -325,7 +328,11 @@ private fun ServerSheet(
 ) {
     var url by remember { mutableStateOf(authStore.serverUrl) }
     var err by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    AppSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        contentPadding = PaddingValues(0.dp),
+    ) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("服务器地址", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Space.xs))

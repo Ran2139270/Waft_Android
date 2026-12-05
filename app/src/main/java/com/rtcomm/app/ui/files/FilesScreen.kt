@@ -43,6 +43,7 @@ import com.rtcomm.app.ui.common.FadeSwap
 import com.rtcomm.app.ui.common.Format
 import com.rtcomm.app.ui.common.LoadingBox
 import com.rtcomm.app.ui.common.Reveal
+import com.rtcomm.app.ui.common.WaftWavyLine
 import com.rtcomm.app.ui.common.motionPress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,8 +133,8 @@ fun FilesScreen() {
         Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
         // fillMaxSize：让下方 LazyColumn 的 weight(1f) 有确定的父高度可分配。
         Column(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
-            // onRetry 至少能清掉横幅：之前错误一旦出现就永远留在页面顶部，唯一出路是切 Tab 重进。
-            Reveal(err != null) { err?.let { ErrorBanner(it, onRetry = { err = null }) } }
+            // 横幅内部自带进退场；onRetry/关闭都能清掉它，不再卡在页面顶部。
+            ErrorBanner(err, onRetry = { err = null }, onDismiss = { err = null })
             Reveal(uploading) {
                 Card(Modifier.fillMaxWidth().padding(12.dp)) {
                     Column(Modifier.padding(12.dp)) {
@@ -142,7 +143,7 @@ fun FilesScreen() {
                             IconButton(onClick = { cancelRequested.value = true }) { Icon(Icons.Filled.Close, stringResource(R.string.action_cancel)) }
                         }
                         Spacer(Modifier.height(Space.sm))
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        WaftWavyLine(progress = { progress })
                         Spacer(Modifier.height(Space.xs))
                         Text("" + (progress * 100).toInt() + "%", style = MaterialTheme.typography.labelSmall)
                     }

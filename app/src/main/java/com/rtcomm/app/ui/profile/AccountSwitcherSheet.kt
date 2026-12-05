@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rtcomm.app.data.AuthStore
+import com.rtcomm.app.ui.common.AppSheet
 import com.rtcomm.app.ui.common.ConfirmDialog
 import com.rtcomm.app.ui.common.InitialsAvatar
 import com.rtcomm.app.ui.common.MetadataTag
@@ -51,7 +53,11 @@ fun AccountSwitcherSheet(
     onRemove: (AuthStore.SavedAccount) -> Unit,
 ) {
     var pendingRemove by remember { mutableStateOf<AuthStore.SavedAccount?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        contentPadding = PaddingValues(0.dp),
+    ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
             Text(
                 "切换账号",

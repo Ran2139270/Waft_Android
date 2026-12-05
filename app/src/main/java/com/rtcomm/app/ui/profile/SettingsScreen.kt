@@ -100,6 +100,7 @@ import com.rtcomm.app.ui.common.AppTopBar
 import com.rtcomm.app.ui.common.LocalBubbleCorner
 import com.rtcomm.app.ui.common.LocalRoundedAvatars
 import com.rtcomm.app.ui.common.Reveal
+import com.rtcomm.app.ui.common.WaftMorphLoading
 import com.rtcomm.app.ui.common.motionPress
 import com.rtcomm.app.ui.common.rememberReducedMotion
 import com.rtcomm.app.ui.theme.ThemePresets
@@ -657,7 +658,7 @@ private fun BackgroundSection(authStore: AuthStore) {
             ) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (bgBusy) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                        WaftMorphLoading(contained = false, size = 22.dp, indicatorColor = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(Space.md))
                     }
                     Text(if (bgBusy) "正在处理背景图…" else (bgMessage ?: ""))

@@ -1,5 +1,7 @@
 package com.rtcomm.app.ui.profile
 
+import com.rtcomm.app.ui.common.WaftMorphLoading
+
 import com.rtcomm.app.ui.theme.Space
 
 import com.rtcomm.app.R
@@ -124,7 +126,7 @@ fun ProfileDetailScreen(authStore: AuthStore, onBack: () -> Unit) {
                     }) { st ->
                         when (st) {
                             0 -> Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                WaftMorphLoading(size = 13.dp, indicatorColor = MaterialTheme.colorScheme.onSurfaceVariant, containerColor = MaterialTheme.colorScheme.surfaceVariant)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "加载中…",

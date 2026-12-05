@@ -49,10 +49,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -82,6 +85,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -293,10 +297,19 @@ fun EmptyState(
     val reducedMotion = rememberReducedMotion()
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AnimatedVisibility(visible = true, enter = fadeIn(tween(if (reducedMotion) 0 else 240))) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // 图标/标题/副标题合并成一个语义节点，TalkBack 读一句完整描述而不是逐段跳。
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+            ) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(Space.md))
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { heading() },
+                )
                 if (subtitle != null) {
                     Spacer(Modifier.height(Space.xs))
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -349,6 +362,12 @@ fun LoadingBox(modifier: Modifier = Modifier) {
         }
 
     Column(modifier.fillMaxSize().padding(top = 6.dp)) {
+        // 骨架屏之上叠一条官方 Material 3 线性波纹进度条：
+        // 骨架只说明「结构会长这样」，波纹才明确告诉用户「正在加载」。
+        WaftWavyLine(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            amplitude = 0.7f,
+        )
         repeat(7) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -366,26 +385,40 @@ fun LoadingBox(modifier: Modifier = Modifier) {
     }
 }
 
-/** 错误横幅：出现时轻微 shake 强调，附重试按钮。 */
+/**
+ * 错误横幅：出现时轻微 shake 强调，可附重试 / 关闭。
+ *
+ * [message] 允许为 null，**调用点必须常驻组合**（不要再用 `if (err != null)` 包住它）：
+ * 内部用 `AnimatedVisibility` 驱动淡入 + 展开 / 淡出 + 收起，错误消失时才会有退场动画。
+ * 之前 12/13 个调用点用条件组合，把 `visible` 置 false 的瞬间整棵子树被卸载，
+ * 退场从结构上不可能发生——与已修复的 `DialogAppear` 是同一类问题。
+ *
+ * [onDismiss] 传了就显示关闭按钮，供「没有重试入口」的错误使用。
+ */
 @Composable
 fun ErrorBanner(
-    message: String,
+    message: String?,
     modifier: Modifier = Modifier,
     reducedMotion: Boolean? = null,
     onRetry: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val motionReduced = reducedMotion ?: rememberReducedMotion()
     val offsetX = remember { Animatable(0f) }
+    // 退场期间 message 已变 null，仍需要上一段文案把横幅画完，避免文字先消失再收起。
+    var lastMessage by remember { mutableStateOf(message.orEmpty()) }
+    if (!message.isNullOrBlank()) lastMessage = message
     LaunchedEffect(message) {
-        if (motionReduced) return@LaunchedEffect
+        if (motionReduced || message.isNullOrBlank()) return@LaunchedEffect
         val steps = listOf(-8f, 8f, -6f, 6f, -3f, 3f, 0f)
         for (s in steps) offsetX.animateTo(s, tween(45, easing = LinearEasing))
     }
-    // 出现时淡入 + 纵向展开，替代硬跳出；shake 仍由 offsetX 驱动。
     AnimatedVisibility(
-        visible = true,
+        visible = !message.isNullOrBlank(),
         enter = fadeIn(tween(if (motionReduced) 0 else 180)) +
             expandVertically(tween(if (motionReduced) 0 else 220)),
+        exit = fadeOut(tween(if (motionReduced) 0 else 140)) +
+            shrinkVertically(tween(if (motionReduced) 0 else 180)),
     ) {
         Row(
             modifier
@@ -398,13 +431,23 @@ fun ErrorBanner(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                message,
+                lastMessage,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f),
             )
             if (onRetry != null) {
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+            }
+            if (onDismiss != null) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

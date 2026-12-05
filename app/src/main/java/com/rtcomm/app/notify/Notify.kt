@@ -29,6 +29,8 @@ object Notify {
     const val ID_SERVICE = 1
     /** 同组通知会由系统折叠；按会话派生 id，保证一个会话只留一条通知。 */
     private const val GROUP_MESSAGES = "rtcomm.messages"
+    /** 分组摘要通知的固定 id（同组只应有一条摘要）。 */
+    private const val GROUP_SUMMARY_ID = 9001
 
     /** AuthStore 只读 SharedPreferences；复用单例，避免每条通知都新建一次。 */
     @Volatile private var cachedAuthStore: com.rtcomm.app.data.AuthStore? = null
@@ -148,8 +150,11 @@ object Notify {
             .setContentIntent(contentIntent(context, conversationId))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setGroup(GROUP_MESSAGES)
+            // 通知栏直接回复：不打开 App 就能回一句。仅纯文本会话可用。
+            .addAction(replyAction(context, conversationId))
             .build()
         NotificationManagerCompat.from(context).notify(conversationId.hashCode(), n)
+        postGroupSummary(context, channel)
     }
 
     /** 好友申请通知：与消息通知共用通道与总开关，点开回到应用。 */
@@ -179,6 +184,90 @@ object Notify {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         NotificationManagerCompat.from(context).notify("friend-request".hashCode(), n)
+    }
+
+
+    // ── 通知栏快捷回复 ──────────────────────────────────────────────────
+
+    /** 通知上的「回复」动作：RemoteInput + 广播接收器，不打开 App 即可发送。 */
+    private fun replyAction(
+        context: Context,
+        conversationId: String,
+    ): NotificationCompat.Action {
+        val intent = Intent(context, NotificationReplyReceiver::class.java).apply {
+            putExtra(NotificationReplyReceiver.EXTRA_CONVERSATION_ID, conversationId)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            // requestCode 用会话 id 派生：不同会话的回复 PendingIntent 不能互相覆盖。
+            ("reply-" + conversationId).hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        return NotificationCompat.Action.Builder(
+            R.drawable.ic_stat_msg,
+            "回复",
+            pi,
+        )
+            .addRemoteInput(NotificationReplyReceiver.remoteInput())
+            // 允许在锁屏上直接回复（系统仍会按用户的锁屏设置决定是否放行）。
+            .setAllowGeneratedReplies(true)
+            .build()
+    }
+
+    /** 回复发送成功：移除该会话通知，避免用户以为没发出去而重复发送。 */
+    fun markReplied(context: Context, conversationId: String) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(conversationId.hashCode())
+        }
+    }
+
+    /**
+     * 回复发送失败：发一条独立通知说明原因。
+     *
+     * 为什么失败也要弹通知：用户已经在通知栏输入了内容、以为发出去了。
+     * 如果静默失败，用户会一直等对方回话——这比报错更糟。
+     */
+    fun showSendFailure(context: Context, conversationId: String, reason: String) {
+        val store = authStore(context)
+        // 失败反馈属于用户主动操作的直接结果，不受免打扰时段限制（否则用户永远不知道没发出去）。
+        val channel = channelFor(store.notifSound, store.notifVibrate)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val n = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_msg)
+            .setContentTitle("回复未发送")
+            .setContentText(reason)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(contentIntent(context, conversationId))
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(("send-fail-" + conversationId).hashCode(), n)
+        }
+    }
+
+    /**
+     * 分组摘要：Android 7+ 把同组通知折叠成一个可展开的组，需要额外发一条 group summary。
+     * 没有它时，多条会话通知会在通知栏铺开一长串，而不是折叠成「风驿 (3)」。
+     */
+    private fun postGroupSummary(context: Context, channel: String) {
+        val summary = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_msg)
+            .setStyle(NotificationCompat.InboxStyle())
+            .setGroup(GROUP_MESSAGES)
+            .setGroupSummary(true)
+            .setAutoCancel(true)
+            .setSilent(true)
+            // 摘要本身不需要点开：点具体通知即可。
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(GROUP_SUMMARY_ID, summary)
+        }
     }
 
     fun cancelAll(context: Context) {

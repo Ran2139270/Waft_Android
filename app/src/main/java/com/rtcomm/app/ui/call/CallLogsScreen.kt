@@ -91,7 +91,7 @@ fun CallLogsScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
-            if (err != null) ErrorBanner(err!!, onRetry = { scope.launch { load() } })
+            ErrorBanner(err, onRetry = { scope.launch { load() } })
             // weight(1f) 加在 FadeSwap 上：内容在它自己的作用域里，拿不到父 Column 的 weight。
             FadeSwap(
                 if (loading && logs.isEmpty()) 0 else if (logs.isEmpty()) 1 else 2,

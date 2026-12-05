@@ -48,6 +48,7 @@ import com.rtcomm.app.ui.common.FadeSwap
 import com.rtcomm.app.ui.common.InitialsAvatar
 import com.rtcomm.app.ui.common.LoadingBox
 import com.rtcomm.app.ui.common.MetadataTag
+import com.rtcomm.app.ui.common.WaftWavyLine
 import com.rtcomm.app.ui.common.motionPress
 import com.rtcomm.app.ui.common.rememberReducedMotion
 import com.rtcomm.app.ui.profile.AvatarTarget
@@ -164,7 +165,7 @@ fun AiScreen(
                 if (twoPane) Modifier.fillMaxSize()
                 else Modifier.fillMaxWidth().widthIn(max = 720.dp).fillMaxHeight(),
             ) {
-                if (err != null) ErrorBanner(err!!, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
+                ErrorBanner(err, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
                 quota?.takeIf { !it.unlimited }?.let { QuotaBar(it) }
                 if (bots.isNotEmpty()) {
                     OutlinedTextField(
@@ -255,7 +256,7 @@ private fun QuotaBar(q: com.rtcomm.app.data.AiQuota) {
                 Text("$used / $total tokens", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+            WaftWavyLine(progress = { frac })
             Spacer(Modifier.height(4.dp))
             val extra = buildList {
                 if (q.bonusRemaining > 0) add("兑换余额 ${q.bonusRemaining}")

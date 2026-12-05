@@ -64,6 +64,8 @@ import com.rtcomm.app.data.UpdateProfileReq
 import com.rtcomm.app.ui.common.AppAlertDialog
 import com.rtcomm.app.ui.common.AppSwitch
 import com.rtcomm.app.ui.common.FadeSwap
+import com.rtcomm.app.ui.common.WaftMorphLoading
+import com.rtcomm.app.ui.common.WaftWavyLine
 import com.rtcomm.app.ui.common.motionPress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -391,7 +393,7 @@ internal fun UpdateDialog(onDismiss: () -> Unit) {
                 FadeSwap(target = stateKind) { kind ->
                     when (kind) {
                         0 -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            WaftMorphLoading(contained = false, size = 20.dp, indicatorColor = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(10.dp))
                             Text("正在检查新版本…")
                         }
@@ -414,7 +416,7 @@ internal fun UpdateDialog(onDismiss: () -> Unit) {
                             Column {
                                 Text("正在下载 v${s.info.versionName}…", fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(10.dp))
-                                LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+                                WaftWavyLine(progress = { s.progress })
                                 Spacer(Modifier.height(Space.xs))
                                 Text("下载中 ${(s.progress * 100).toInt()}%（关闭对话框也会继续下载）", style = MaterialTheme.typography.labelSmall)
                             }

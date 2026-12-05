@@ -1,5 +1,8 @@
 package com.rtcomm.app.ui.chat
 
+import com.rtcomm.app.ui.common.WaftMorphLoading
+import com.rtcomm.app.ui.common.WaftWavyLine
+
 import com.rtcomm.app.ui.theme.Space
 import com.rtcomm.app.R
 
@@ -251,7 +254,7 @@ fun ConversationsScreen(
             },
         ) {
             Column(Modifier.fillMaxSize()) {
-                if (err != null) ErrorBanner(err!!, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
+                ErrorBanner(err, reducedMotion = reduced, onRetry = { scope.launch { load(false) } })
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -276,10 +279,15 @@ fun ConversationsScreen(
                     }
                 }
                 FadeSwap(
-                    if (loading && convs.isEmpty()) 0
-                    else if (convs.isEmpty()) 1
-                    else if (visibleConvs.isEmpty() && msgHits.isEmpty() && !searchingMessages) 2
-                    else 3,
+                    when {
+                        loading && convs.isEmpty() -> 0
+                        // 加载失败导致的空列表：错误已由顶部横幅独占表达，不再同时渲染
+                        // 「还没有会话」空态（过去两者叠加，用户分不清是没会话还是没加载出来）。
+                        convs.isEmpty() && err != null -> 4
+                        convs.isEmpty() -> 1
+                        visibleConvs.isEmpty() && msgHits.isEmpty() && !searchingMessages -> 2
+                        else -> 3
+                    },
                     // weight(1f) 加在 FadeSwap 上：内容在它自己的作用域里，拿不到父 Column 的 weight，
                     // 否则 LoadingBox 的 fillMaxSize 会撑满整屏、骨架只露顶部一截。
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -293,6 +301,8 @@ fun ConversationsScreen(
                         action = { Button(onClick = { showNew = true }) { Text("发起会话") } },
                     )
                     2 -> EmptyState(Icons.Filled.Search, "没有匹配结果", "试试其他关键词")
+                    // 错误态：内容区留白，让顶部错误横幅成为唯一信息源。
+                    4 -> Box(Modifier.fillMaxSize())
                     else -> LazyColumn(Modifier.fillMaxSize()) {
                         items(visibleConvs, key = { it.id }, contentType = { "conv" }) { c ->
                             ConversationRow(
@@ -345,7 +355,7 @@ fun ConversationsScreen(
                         if (searchingMessages) {
                             item(key = "msg-searching") {
                                 Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    WaftMorphLoading(size = 16.dp, indicatorColor = MaterialTheme.colorScheme.onSurfaceVariant, containerColor = MaterialTheme.colorScheme.surfaceVariant)
                                 }
                             }
                         }
@@ -715,13 +725,13 @@ private fun NewConversationSheet(
                 Spacer(Modifier.height(Space.sm))
                 Text("已选 " + selected.size + " 人", style = MaterialTheme.typography.labelMedium)
             }
-            if (err != null) { Spacer(Modifier.height(Space.sm)); ErrorBanner(err!!) }
+            ErrorBanner(err, modifier = Modifier.padding(top = Space.sm))
             Spacer(Modifier.height(Space.sm))
             Box(Modifier.heightIn(max = 320.dp)) {
                 // 搜索中 → 结果 之间淡切，避免进度条与列表硬替换。
                 FadeSwap(target = searching && results.isEmpty()) { loadingNow ->
                     if (loadingNow) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        WaftWavyLine(amplitude = 0.6f)
                     } else if (results.isEmpty() && query.isNotBlank()) {
                         Text(
                             "没有找到用户",

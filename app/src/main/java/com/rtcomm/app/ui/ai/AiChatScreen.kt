@@ -81,6 +81,7 @@ import com.rtcomm.app.ui.common.InitialsAvatar
 import com.rtcomm.app.ui.common.Motion
 import com.rtcomm.app.ui.common.Reveal
 import com.rtcomm.app.ui.common.TypingDots
+import com.rtcomm.app.ui.common.WaftWavyCircle
 import com.rtcomm.app.ui.chat.ChatWallpaper
 import com.rtcomm.app.ui.chat.ChatWallpaperBackground
 import com.rtcomm.app.ui.theme.Corner
@@ -663,7 +664,7 @@ fun AiChatScreen(
                 FadeSwap(if (loading && items.isEmpty()) 0 else if (items.isEmpty()) 1 else 2) { st ->
                 when (st) {
                     // 已有本地消息时优先展示，加载历史不遮挡正在进行的对话。
-                    0 -> CircularProgressIndicator(Modifier.align(Alignment.Center), strokeWidth = 3.dp)
+                    0 -> WaftWavyCircle(size = 40.dp, modifier = Modifier.align(Alignment.Center))
                     1 -> EmptyAiState(botName) { send(it) }
                     else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp, top = headerHeight + 12.dp)) {
                         items(items, key = { it.id }) { m ->

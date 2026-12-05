@@ -24,6 +24,24 @@ object Changelog {
 
     val versions: List<ChangelogVersion> = listOf(
         ChangelogVersion(
+            versionName = "2.4.2",
+            versionCode = 68,
+            date = "2026-12-05",
+            items = listOf(
+                ChangelogItem(FIX, "修复部分机型上「历史更新内容」「关于」页面出现灰色块与灰条的问题（2.4.1 的阴影实现重写）"),
+                ChangelogItem(FIX, "错误提示消失时不再「啪」地硬切，改为淡出收起；没有重试入口的提示可直接关闭"),
+                ChangelogItem(FIX, "会话列表加载失败时不再同时显示「还没有会话」空态，避免分不清是没数据还是没加载出来"),
+                ChangelogItem(FIX, "「减少动态效果」下，进度条、录音脉冲等不再持续闪动"),
+                ChangelogItem(NEW, "开屏动画重做（0.6 秒），启动等待不再是一张静态图"),
+                ChangelogItem(NEW, "应用外推送增强：重启手机后自动恢复消息连接，通知栏可直接快捷回复，多条消息合并为分组摘要"),
+                ChangelogItem(NEW, "加载动画统一为官方 M3 Expressive 组件（波纹进度条 / 形变加载），覆盖上传、下载、额度、列表懒加载等 18 处"),
+                ChangelogItem(IMPROVE, "页面切换接入官方 Material Motion 规格：详情页推进带缩放与纵深视差，返回更利落"),
+                ChangelogItem(IMPROVE, "平板/折叠屏双栏下，侧边栏切页也补上触感反馈；好友列表补按压反馈与增删动画"),
+                ChangelogItem(IMPROVE, "空态与错误提示对读屏更友好，可整段朗读而不是逐段跳读"),
+                ChangelogItem(IMPROVE, "历史更新内容恢复原版卡片样式，并保留纵深排布"),
+            ),
+        ),
+        ChangelogVersion(
             versionName = "2.4.1",
             versionCode = 67,
             date = "2026-12-04",

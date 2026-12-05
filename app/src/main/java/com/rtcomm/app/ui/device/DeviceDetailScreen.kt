@@ -36,6 +36,7 @@ import com.rtcomm.app.ui.common.DialogAppear
 import com.rtcomm.app.ui.common.ErrorBanner
 import com.rtcomm.app.ui.common.Format
 import com.rtcomm.app.ui.common.Reveal
+import com.rtcomm.app.ui.common.WaftMorphLoading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -108,7 +109,7 @@ fun DeviceDetailScreen(deviceId: String, onBack: () -> Unit) {
                     }
                 }
             }
-            err?.let { ErrorBanner(it, onRetry = { scope.launch { loadDevice() } }) }
+            ErrorBanner(err, onRetry = { scope.launch { loadDevice() } })
 
             Spacer(Modifier.height(Space.lg))
             Text("执行一次性命令", style = MaterialTheme.typography.titleSmall)
@@ -124,7 +125,7 @@ fun DeviceDetailScreen(deviceId: String, onBack: () -> Unit) {
                         enabled = command.isNotBlank() && !running && device?.isOnline == true,
                         onClick = { val c = command.trim(); if (isDangerous(c)) confirmCmd = c else execute(c) },
                     ) {
-                        if (running) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        if (running) WaftMorphLoading(contained = false, size = 20.dp, indicatorColor = MaterialTheme.colorScheme.primary)
                         else Icon(Icons.Filled.PlayArrow, "执行")
                     }
                 },

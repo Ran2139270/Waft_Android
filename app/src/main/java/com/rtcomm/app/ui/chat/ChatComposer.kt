@@ -60,6 +60,7 @@ import com.rtcomm.app.data.FileTransfer
 import coil.compose.AsyncImage
 import com.rtcomm.app.data.Message
 import com.rtcomm.app.ui.common.AppAlertDialog
+import com.rtcomm.app.ui.common.AppSheet
 import com.rtcomm.app.ui.common.FadeSwap
 import com.rtcomm.app.ui.common.InitialsAvatar
 import com.rtcomm.app.ui.common.Motion
@@ -420,9 +421,11 @@ internal fun ChatInputBar(
 
     // 附件类型快捷菜单：上滑选择要发送的内容类型，再拉起对应的系统选择器。
     if (showAttachSheet) {
-        ModalBottomSheet(
+        AppSheet(
             onDismissRequest = { showAttachSheet = false },
             sheetState = rememberModalBottomSheetState(),
+            // 内容自带内距（标题/行都是 20dp 贴边），这里不再叠加 AppSheet 的默认内距。
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
                 Text(
@@ -457,9 +460,11 @@ internal fun ChatInputBar(
 
     // 快捷回复：点选后追加到输入框。
     if (showQuickReplies) {
-        ModalBottomSheet(
+        AppSheet(
             onDismissRequest = { showQuickReplies = false },
             sheetState = rememberModalBottomSheetState(),
+            // 内容自带内距（标题/行都是 20dp 贴边），这里不再叠加 AppSheet 的默认内距。
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
                 Text(
@@ -483,9 +488,11 @@ internal fun ChatInputBar(
 
     // 表情面板：网格展示自定义表情（图片/GIF），点击即发；长按删除；底部可添加。
     if (showEmojiSheet) {
-        ModalBottomSheet(
+        AppSheet(
             onDismissRequest = { showEmojiSheet = false },
             sheetState = rememberModalBottomSheetState(),
+            // 内容自带内距（标题/行都是 20dp 贴边），这里不再叠加 AppSheet 的默认内距。
+            contentPadding = PaddingValues(0.dp),
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
                 Text(

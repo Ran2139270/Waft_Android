@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +21,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -164,6 +167,18 @@ private fun AppRoot() {
     var bootAttempt by remember { mutableIntStateOf(0) }
     val reducedMotion = com.rtcomm.app.ui.common.rememberReducedMotion()
 
+    /**
+     * 开屏 → 主界面：装载完成后主内容立即就位，品牌开屏叠在上层淡出。
+     * 之前是 `if (!booted) { WaftSplash(); return }` 的硬切换，首帧会「啪」地跳成主界面。
+     */
+    var splashGone by remember { mutableStateOf(false) }
+    LaunchedEffect(booted) {
+        if (booted) {
+            kotlinx.coroutines.delay(140)
+            splashGone = true
+        }
+    }
+
     // 通知权限（Android 13+）：登录后申请一次
     val notifPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -279,78 +294,10 @@ private fun AppRoot() {
         }
     }
 
-    // 启动装载/会话恢复期间显示品牌化、低干扰的加载状态，避免闪登录页。
+    // 启动装载/会话恢复期间显示品牌开屏，避免闪登录页。
+    // 动画 0.6s 即走完并停在终态，装载完成立刻切走——不作为等待的理由。
     if (!booted) {
-        val splashMotion = rememberInfiniteTransition(label = "splash")
-        val haloScale by splashMotion.animateFloat(
-            initialValue = 0.90f,
-            targetValue = if (reducedMotion) 0.90f else 1.12f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1100, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "splash-halo-scale",
-        )
-        val haloAlpha by splashMotion.animateFloat(
-            initialValue = 0.18f,
-            targetValue = if (reducedMotion) 0.18f else 0.42f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1100, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "splash-halo-alpha",
-        )
-        androidx.compose.foundation.layout.Box(
-            Modifier.fillMaxSize(),
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) {
-            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                androidx.compose.foundation.layout.Box(
-                    contentAlignment = androidx.compose.ui.Alignment.Center,
-                    modifier = Modifier.size(104.dp),
-                ) {
-                    Surface(
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary.copy(alpha = haloAlpha),
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        modifier = Modifier.size((84f * haloScale).dp),
-                    ) {}
-                    Surface(
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        tonalElevation = 4.dp,
-                        modifier = Modifier.size(64.dp),
-                    ) {
-                        androidx.compose.foundation.layout.Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            Icon(
-                                painterResource(R.drawable.ic_waft),
-                                contentDescription = null,
-                                tint = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    "风驿",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "正在准备你的会话",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(20.dp))
-                androidx.compose.material3.LinearProgressIndicator(
-                    modifier = Modifier.size(width = 128.dp, height = 3.dp),
-                    trackColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
-                )
-            }
-        }
+        com.rtcomm.app.ui.splash.WaftSplash()
         return
     }
 
@@ -395,6 +342,7 @@ private fun AppRoot() {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     AnimatedContent(
         targetState = loggedIn,
         transitionSpec = {
@@ -431,6 +379,16 @@ private fun AppRoot() {
                 )
             }
         }
+    }
+
+    // 开屏退场：装载已完成、主内容已就位时，开屏淡出（减少动态效果时瞬时消失）。
+    AnimatedVisibility(
+        visible = !splashGone,
+        enter = EnterTransition.None,
+        exit = fadeOut(tween(if (reducedMotion) 0 else 200)),
+    ) {
+        com.rtcomm.app.ui.splash.WaftSplash(finished = true)
+    }
     }
 
     updatePrompt?.let { info ->

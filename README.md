@@ -20,7 +20,8 @@ Kotlin · Jetpack Compose (Material 3) · Navigation Compose · Room · OkHttp �
 
 ## 构建
 
-需要 JDK 17+ 与 Android SDK（`compileSdk = 34`）。
+需要 JDK 21+ 与 Android SDK 平台 `android-37.0`（`compileSdk = 37`，`compileSdkMinor = 0`）。
+Gradle 由仓库自带的 wrapper 提供（9.9.3；AGP 9.1 要求 Gradle ≥ 9.1）。
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk

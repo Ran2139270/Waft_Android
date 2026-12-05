@@ -1,6 +1,9 @@
 package com.rtcomm.app.ui.common
 
+import android.os.Build
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -42,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
 /**
@@ -165,8 +169,40 @@ fun ExpandFlow(
     }
 
     // 系统返回键 / 返回手势：与关闭按钮共用同一条反向时间线。
-    BackHandler(enabled = st.selectedId != null) {
-        closeDetail(st, boundsMap, titleMap, scope, duration)
+    //
+    // API 34+ 启用官方 Predictive Back（manifest 的 enableOnBackInvokedCallback 已开）：
+    // 手势进度直接驱动收起进度，可以跟手、也可以中途取消弹回；低版本保持原 BackHandler，
+    // 避免旧系统上的返回语义发生变化。
+    if (Build.VERSION.SDK_INT >= 34) {
+        PredictiveBackHandler(enabled = st.selectedId != null) { events ->
+            // 手势开始：停掉可能还在跑的入场动画，由手势接管进度。
+            st.busy = false
+            try {
+                events.collect { ev: BackEventCompat ->
+                    st.transition.snapTo((1f - ev.progress).coerceIn(0f, 1f))
+                }
+                // 手势完成 = 系统确认返回：把剩余的收起动画走完，再卸载详情。
+                st.busy = true
+                st.transition.animateTo(0f, tween(if (reducedMotion) 0 else 120, easing = LinearEasing))
+                st.detailMounted = false
+                st.selectedId = null
+                boundsMap.clear()
+                titleMap.clear()
+            } catch (e: CancellationException) {
+                // 手势取消：弹回展开态，和入场动画用同一条缓动。
+                st.transition.animateTo(
+                    1f,
+                    tween(if (reducedMotion) 0 else 220, easing = FastOutSlowInEasing),
+                )
+                throw e
+            } finally {
+                st.busy = false
+            }
+        }
+    } else {
+        BackHandler(enabled = st.selectedId != null) {
+            closeDetail(st, boundsMap, titleMap, scope, duration)
+        }
     }
 
     Box(
